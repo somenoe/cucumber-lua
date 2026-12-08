@@ -115,4 +115,14 @@ function fs.read_file(path)
   return (contents:gsub("\r\n", "\n"))
 end
 
+function fs.write_file(path, contents)
+  local file, err = io.open(path, "wb")
+  if not file then return nil, err end
+  local ok, write_error = file:write(contents)
+  if not ok then file:close(); return nil, write_error end
+  local closed, close_error = file:close()
+  if not closed then return nil, close_error end
+  return true
+end
+
 return fs
