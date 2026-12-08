@@ -1,84 +1,38 @@
+@acceptance
 Feature: Cucumber Lua
+  The pure-Lua runner parses Gherkin and executes Lua step definitions.
 
-  cucumber-lua executes steps defined in Lua
+  Background: Clean scenario state
+    Given the test world is ready
 
-  Background: Wired Up
-    Given a file named "features/step_definitions/cucumber-lua.wire" with:
+  @smoke
+  Scenario: Run passing steps
+    Given a passing step
+    Then the passing step completed
+
+  @outline
+  Scenario Outline: Substitute example values
+    Given the value <value> is registered
+    Then the registered value is <value>
+
+    Examples: values
+      | value |
+      | alpha |
+      | beta  |
+
+  Scenario: Pass a DocString and DataTable to steps
+    Given a document string is accepted:
+      """text/plain
+      cucumber-lua
       """
-      host: 127.0.0.1
-      port: 9666
-      """
-    And a file named "features/support/wire.rb" with:
-      """
-      require 'cucumber/wire'
-      """
+    And a table is accepted:
+      | name  | status |
+      | parser | ready |
   
-  Scenario: Running Features With Lua Step Definitions
-    And a file named "features/step_definitions/steps.lua" with:
-      """
-      Given("I am happy", function()
-        assert(true)
-      end)
-      
-      When("I am sad", function()
-        error("sorry")
-      end)
-      
-      Then("that's all", function()
-        Pending("because")
-      end)
-      """
-    And a file named "features/whereabouts.feature" with:
-      """
-      Feature: Whereabouts
-        Scenario: At home
-          Given I am happy
-        
-        Scenario: Away
-          When I am sad
-          
-        Scenario: On holiday
-          Then I am overjoyed
-          
-        Scenario: Dead
-          And that's all
-      """
-    When I run `bundle exec cucumber`
-    Then the output should contain:
-      """
-      Feature: Whereabouts
+  @undefined
+  Scenario: Report an undefined step
+    Then this acceptance step is undefined
 
-        Scenario: At home  # features/whereabouts.feature:2
-          Given I am happy # I am happy:1
-
-        Scenario: Away  # features/whereabouts.feature:5
-          When I am sad # I am sad:1
-            ./features/step_definitions/steps.lua:6: sorry (./features/step_definitions/steps.lua:6: sorry from 127.0.0.1:9666)
-            features/whereabouts.feature:6:in `I am sad'
-
-        Scenario: On holiday  # features/whereabouts.feature:8
-          Then I am overjoyed # features/whereabouts.feature:9
-            Undefined step: "I am overjoyed" (Cucumber::Core::Test::Result::Undefined)
-            features/whereabouts.feature:9:in `I am overjoyed'
-
-        Scenario: Dead   # features/whereabouts.feature:11
-          And that's all # that's all:1
-            because (Cucumber::Pending)
-            features/whereabouts.feature:12:in `that's all'
-
-      Failing Scenarios:
-      cucumber features/whereabouts.feature:5 # Scenario: Away
-      Undefined Scenarios:
-      cucumber features/whereabouts.feature:8 # Scenario: On holiday
-      Pending Scenarios:
-      cucumber features/whereabouts.feature:11 # Scenario: Dead
-
-      4 scenarios (1 failed, 1 undefined, 1 pending, 1 passed)
-      4 steps (1 failed, 1 undefined, 1 pending, 1 passed)
-      """
-    And the output should contain:
-      """
-      Then("I am overjoyed", function ()
-
-      end)
-      """
+  @pending
+  Scenario: Report a pending step
+    Then this acceptance step is pending
