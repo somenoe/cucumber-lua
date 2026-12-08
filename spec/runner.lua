@@ -1,6 +1,5 @@
--- luacheck: globals printFailures printSummary
 package.path = "./src/?.lua;./spec/?.lua;" .. package.path
-require("dsl")
+local spec = require("dsl")
 
 local fs = require("cucumber.fs")
 local files = assert(fs.find_files("./spec", "_spec.lua"))
@@ -10,9 +9,9 @@ for _, file in ipairs(files) do
 end
 
 print("")
-printFailures()
+spec.print_failures()
 print("")
-local fails = printSummary()
+local fails = spec.print_summary()
 print("")
 
 if fails > 0 then

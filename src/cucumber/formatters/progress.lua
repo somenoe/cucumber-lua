@@ -1,16 +1,8 @@
+local common = require("cucumber.formatters.common")
+
 local progress = {}
 
-local colors = {
-  passed = "\27[32m",
-  failed = "\27[31m",
-  ambiguous = "\27[31m",
-  undefined = "\27[33m",
-  pending = "\27[33m",
-  skipped = "\27[36m",
-  reset = "\27[0m",
-}
-
-local symbols = {
+local SYMBOLS = {
   passed = ".",
   failed = "F",
   ambiguous = "F",
@@ -19,45 +11,20 @@ local symbols = {
   skipped = "-",
 }
 
-local function status_of(value)
-  if type(value) == "table" then return value.status or value.result end
-  return value
-end
-
 local function strip_ansi(text)
   return tostring(text or ""):gsub("\27%[[%d;]*m", "")
 end
 
-local function summarize(subject, values)
-  local parts = {}
-  local total = 0
-  local order = {"passed", "failed", "undefined", "pending", "skipped", "ambiguous"}
-  for _, state in ipairs(order) do
-    local n = values[state] or 0
-    total = total + n
-    if n > 0 then
-      parts[#parts + 1] = n .. " " .. state
-    end
-  end
-  if #parts == 0 then parts[1] = "0 passed" end
-  return tostring(total) .. " " .. subject .. " (" .. table.concat(parts, ", ") .. ")"
-end
-
 function progress.format(report, options)
-  options = options or {}
-  local enabled = options.color ~= false and options.no_color ~= true
-  local output, details = {}, {}
+  local enabled = common.color_enabled(options)
+  local bar, details = {}, {}
   local counts = report and report.counts or {}
 
   for _, scenario in ipairs(report and report.scenarios or {}) do
     for _, step in ipairs(scenario.steps or {}) do
-      local state = status_of(step) or "skipped"
-      local symbol = symbols[state] or "-"
-      if enabled then
-        output[#output + 1] = (colors[state] or "") .. symbol .. colors.reset
-      else
-        output[#output + 1] = symbol
-      end
+      local state = step.status or "skipped"
+      local symbol = SYMBOLS[state] or "-"
+      bar[#bar + 1] = common.colorize(symbol, state, enabled)
       if state == "failed" or state == "ambiguous" or state == "undefined" or state == "pending" then
         details[#details + 1] = string.format(
           "%s:%s: %s: %s",
@@ -73,8 +40,6 @@ function progress.format(report, options)
     end
   end
 
-  output[#output + 1] = "\n"
-
   local seen_errors = {}
   for _, message in ipairs(report and report.hook_errors or {}) do
     local text = strip_ansi(message)
@@ -87,58 +52,29 @@ function progress.format(report, options)
       details[#details + 1] = text
     end
   end
+
+  local lines = {table.concat(bar)}
   for _, detail in ipairs(details) do
-    output[#output + 1] = detail .. "\n"
+    lines[#lines + 1] = detail
   end
 
-  local groups = {
-    {label = "Failing Scenarios:", statuses = {failed = true, ambiguous = true}},
-    {label = "Undefined Scenarios:", statuses = {undefined = true}},
-    {label = "Pending Scenarios:", statuses = {pending = true}},
-  }
-  for _, group in ipairs(groups) do
-    local emitted = false
-    for _, scenario in ipairs(report and report.scenarios or {}) do
-      if group.statuses[scenario.status] then
-        if not emitted then
-          output[#output + 1] = group.label .. "\n"
-          emitted = true
-        end
-        output[#output + 1] = string.format(
-          "  %s:%s %s: %s\n",
-          scenario.path or "",
-          tostring(scenario.line or ""),
-          scenario.keyword or "Scenario",
-          scenario.name or ""
-        )
-      end
-    end
-  end
+  common.append_scenario_groups(lines, report and report.scenarios, function(scenario)
+    return string.format(
+      "  %s %s: %s",
+      common.location(scenario.path, scenario.line),
+      scenario.keyword or "Scenario",
+      scenario.name or ""
+    )
+  end)
 
-  local scenario_counts = counts.scenarios or {}
-  local step_counts = counts.steps or {}
-  output[#output + 1] = summarize("scenarios", scenario_counts) .. ", " .. summarize("steps", step_counts)
+  lines[#lines + 1] = common.summarize("scenarios", counts.scenarios)
+    .. ", " .. common.summarize("steps", counts.steps)
   if report and report.seed then
-    output[#output + 1] = "\nRandomized with seed " .. tostring(report.seed)
+    lines[#lines + 1] = "Randomized with seed " .. tostring(report.seed)
   end
 
-  local snippets, seen = {}, {}
-  for _, item in ipairs(report and report.snippets or {}) do
-    local snippet = type(item) == "table" and (item.snippet or item.code or item.text) or item
-    if snippet and not seen[snippet] then
-      seen[snippet] = true
-      snippets[#snippets + 1] = snippet
-    end
-  end
-  if #snippets > 0 then
-    output[#output + 1] = "\nYou can implement step definitions for undefined steps with:"
-    for _, snippet in ipairs(snippets) do
-      for line in (tostring(snippet) .. "\n"):gmatch("(.-)\n") do
-        output[#output + 1] = "\n  " .. line
-      end
-    end
-  end
-  return table.concat(output)
+  common.append_snippets(lines, common.collect_snippets(report, false))
+  return table.concat(lines, "\n")
 end
 
 return progress

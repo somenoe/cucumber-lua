@@ -26,9 +26,9 @@ Feature: Cucumber Lua
       cucumber-lua
       """
     And a table is accepted:
-      | name  | status |
-      | parser | ready |
-  
+      | name   | status |
+      | parser | ready  |
+
   @undefined
   Scenario: Report an undefined step
     Then this acceptance step is undefined

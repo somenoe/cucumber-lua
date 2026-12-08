@@ -1,9 +1,16 @@
+local compat = require("cucumber.compat")
 local expression = require("cucumber.expression")
 
 local dsl = {}
 
-local function new_registry()
-  return {
+local Registry = {}
+Registry.__index = Registry
+
+local pending_marker = {}
+dsl.pending_marker = pending_marker
+
+function dsl.new_registry()
+  return setmetatable({
     steps = {},
     before = {},
     after = {},
@@ -14,16 +21,10 @@ local function new_registry()
     after_step = {},
     parameter_types = expression.new_registry(),
     world_constructor = nil,
-  }
+  }, Registry)
 end
 
-local registry = new_registry()
-local unpack_values = unpack or table.unpack
-local pending_marker = {}
-
-local function pack(...)
-  return {n = select("#", ...), ...}
-end
+local registry = dsl.new_registry()
 
 local function source_location(level)
   local info = debug and debug.getinfo and debug.getinfo(level, "Sl")
@@ -62,33 +63,33 @@ local function register_hook(list, tag_expr, fn)
   list[#list + 1] = {tag_expr = tag_expr, fn = fn, location = source_location(4)}
 end
 
-dsl.Before = function(tag_expr, fn)
+function dsl.Before(tag_expr, fn)
   register_hook(registry.before, tag_expr, fn)
 end
 
-dsl.After = function(tag_expr, fn)
+function dsl.After(tag_expr, fn)
   register_hook(registry.after, tag_expr, fn)
 end
 
-dsl.Around = function(tag_expr, fn)
+function dsl.Around(tag_expr, fn)
   register_hook(registry.around, tag_expr, fn)
 end
 
-dsl.BeforeAll = function(fn)
+function dsl.BeforeAll(fn)
   assert(type(fn) == "function", "BeforeAll hook must be a function")
   registry.before_all[#registry.before_all + 1] = {fn = fn, location = source_location(3)}
 end
 
-dsl.AfterAll = function(fn)
+function dsl.AfterAll(fn)
   assert(type(fn) == "function", "AfterAll hook must be a function")
   registry.after_all[#registry.after_all + 1] = {fn = fn, location = source_location(3)}
 end
 
-dsl.BeforeStep = function(tag_expr, fn)
+function dsl.BeforeStep(tag_expr, fn)
   register_hook(registry.before_step, tag_expr, fn)
 end
 
-dsl.AfterStep = function(tag_expr, fn)
+function dsl.AfterStep(tag_expr, fn)
   register_hook(registry.after_step, tag_expr, fn)
 end
 
@@ -105,14 +106,12 @@ function dsl.Pending(message)
   error({[pending_marker] = true, message = message or "Pending"}, 0)
 end
 
-dsl.pending_marker = pending_marker
-
 function dsl.registry()
   return registry
 end
 
 function dsl.reset()
-  registry = new_registry()
+  registry = dsl.new_registry()
   dsl._registry = registry
 end
 
@@ -124,11 +123,32 @@ local GLOBAL_NAMES = {
   "BeforeStep", "AfterStep", "ParameterType", "SetWorldConstructor", "Pending",
 }
 
+local saved_globals = nil
+
 function dsl.install_globals()
+  if not saved_globals then
+    saved_globals = {}
+    for _, name in ipairs(GLOBAL_NAMES) do
+      saved_globals[name] = _G[name]
+    end
+    saved_globals.World = _G.World
+  end
   for _, name in ipairs(GLOBAL_NAMES) do
     _G[name] = dsl[name]
   end
   _G.World = {}
+  return dsl
+end
+
+function dsl.uninstall_globals()
+  if not saved_globals then
+    return dsl
+  end
+  for _, name in ipairs(GLOBAL_NAMES) do
+    _G[name] = saved_globals[name]
+  end
+  _G.World = saved_globals.World
+  saved_globals = nil
   return dsl
 end
 
@@ -141,7 +161,7 @@ function dsl.resolve(step)
         matches[#matches + 1] = {definition = definition, captures = captures}
       end
     else
-      local found = pack(string.find(step.text, definition.pattern))
+      local found = compat.pack(string.find(step.text, definition.pattern))
       if found[1] then
         local captures = {n = found.n - 2}
         for i = 3, found.n do
@@ -167,7 +187,7 @@ function dsl.invoke(match, argument)
     count = count + 1
     args[count] = argument
   end
-  return match.definition.fn(unpack_values(args, 1, count))
+  return match.definition.fn(compat.unpack(args, 1, count))
 end
 
 function dsl.is_pending(err)

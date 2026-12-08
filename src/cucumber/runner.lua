@@ -1,5 +1,6 @@
 local dsl = require("cucumber.dsl")
 local fs = require("cucumber.fs")
+local status = require("cucumber.status")
 local tag_expression = require("cucumber.tag_expression")
 
 local runner = {}
@@ -48,14 +49,9 @@ local function substitute_step(step, values)
       if arg.type == "doc_string" then
         arg.value = substitute(arg.value, values)
       elseif arg.type == "data_table" then
-        local old, rows = arg.value, {}
-        for ri, row in ipairs(old) do
-          rows[ri] = {}
-          for ci, cell in ipairs(row) do
-            rows[ri][ci] = substitute(cell, values)
-          end
-        end
-        arg.value = setmetatable(rows, getmetatable(old))
+        arg.value = arg.value:map_cells(function(cell)
+          return substitute(cell, values)
+        end)
       end
       out[k] = arg
     else
@@ -262,6 +258,164 @@ local function scenario_info_of(result)
   }
 end
 
+local function create_world(reg, opts, skip_execution, active_ref, result)
+  local world = {}
+  local world_ok, world_err = true, nil
+  if not opts.dry_run and not skip_execution and reg.world_constructor then
+    world_ok, world_err = pcall(reg.world_constructor)
+    if world_ok and type(world_err) == "table" then
+      world = world_err
+      world_err = nil
+    elseif world_ok then
+      world = {}
+      world_err = nil
+    end
+  end
+
+  if world.attach == nil then
+    world.attach = function(_, data, media_type)
+      local entry = {data = tostring(data or ""), media_type = media_type or "text/plain"}
+      local active = active_ref.record
+      if active then
+        active.embeddings = active.embeddings or {}
+        active.embeddings[#active.embeddings + 1] = entry
+      else
+        result.attachments[#result.attachments + 1] = entry
+      end
+    end
+  end
+
+  if world.log == nil then
+    world.log = function(_, text)
+      local entry = tostring(text or "")
+      local active = active_ref.record
+      if active then
+        active.output = active.output or {}
+        active.output[#active.output + 1] = entry
+      else
+        result.logs[#result.logs + 1] = entry
+      end
+    end
+  end
+
+  return world, world_ok, world_err
+end
+
+local function format_ambiguous_locations(matches)
+  local names = {}
+  for _, item in ipairs(matches) do
+    local loc = item.definition.location
+    if loc then
+      names[#names + 1] = loc.file .. ":" .. tostring(loc.line)
+    else
+      names[#names + 1] = item.definition.pattern
+    end
+  end
+  return "Ambiguous step definition: " .. table.concat(names, ", ")
+end
+
+local function execute_step(ctx, step, section)
+  local record = {
+    keyword = step.keyword,
+    text = step.text,
+    line = step.line,
+    section = section,
+    argument = step.argument,
+  }
+  ctx.result.steps[#ctx.result.steps + 1] = record
+  if ctx.skip_execution or (ctx.failed and not ctx.opts.dry_run) then
+    record.status = "skipped"
+    record.duration = 0
+    return
+  end
+
+  local started = os.clock()
+  local state, match = dsl.resolve(step)
+  if state == "undefined" then
+    record.status = "undefined"
+    record.snippet = dsl.snippet(step)
+    ctx.report.snippets[#ctx.report.snippets + 1] = record.snippet
+    ctx.has_undefined = true
+    if not ctx.opts.dry_run then
+      ctx.failed = true
+      ctx.result.status = "undefined"
+    end
+  elseif state == "ambiguous" then
+    record.status = "ambiguous"
+    record.error = format_ambiguous_locations(match)
+    ctx.has_ambiguous = true
+    if not ctx.opts.dry_run then
+      ctx.failed = true
+      ctx.result.status = "ambiguous"
+    end
+  elseif ctx.opts.dry_run then
+    record.status = "skipped"
+  else
+    record.match_location = match.definition.location
+    ctx.active_ref.record = record
+    local before_step_ok, before_step_err = run_hooks(
+      ctx.reg.before_step, ctx.scenario.tags, ctx.world, step
+    )
+    if not before_step_ok then
+      record.status = "failed"
+      record.error = failure_message(before_step_err)
+      ctx.failed = true
+      ctx.result.status = "failed"
+    else
+      local argument = step.argument and step.argument.value
+      local ok, err = pcall(dsl.invoke, match, argument)
+      if ok then
+        record.status = "passed"
+      elseif dsl.is_pending(err) then
+        record.status = "pending"
+        record.error = err.message
+        ctx.failed = true
+        ctx.result.status = "pending"
+      else
+        record.status = "failed"
+        record.error = failure_message(err)
+        ctx.failed = true
+        ctx.result.status = "failed"
+      end
+    end
+    local after_step_ok, after_step_err = run_teardown_hooks(
+      ctx.reg.after_step, ctx.scenario.tags, ctx.world, step, record
+    )
+    ctx.active_ref.record = nil
+    if not after_step_ok then
+      record.error = append_error(record.error, after_step_err)
+      if record.status ~= "failed" then record.status = "failed" end
+      ctx.failed = true
+      ctx.result.status = "failed"
+    end
+  end
+  record.duration = os.clock() - started
+end
+
+local function wrap_around_hooks(reg, scenario, world, result, body)
+  local matching_around = {}
+  for _, hook in ipairs(reg.around or {}) do
+    if tag_expression.match(hook.tag_expr, scenario.tags) then
+      matching_around[#matching_around + 1] = hook
+    end
+  end
+  local chain = body
+  for i = #matching_around, 1, -1 do
+    local hook = matching_around[i]
+    local next_fn = chain
+    chain = function()
+      local ok, err = pcall(hook.fn, world, next_fn, scenario_info_of(result))
+      if not ok then
+        local msg = failure_message(err)
+        result.status = "failed"
+        result.before_hook_errors[#result.before_hook_errors + 1] = msg
+        result.hook_error = append_error(result.hook_error, msg)
+      end
+    end
+  end
+  return chain
+end
+
 local function run_scenario_once(feature, scenario, opts, report, skip_execution)
   local result = {
     name = scenario.name,
@@ -281,44 +435,8 @@ local function run_scenario_once(feature, scenario, opts, report, skip_execution
   }
   local scenario_started = os.clock()
   local reg = dsl.registry()
-  local active_record = nil
-
-  local world = {}
-  local world_ok, world_err = true, nil
-  if not opts.dry_run and not skip_execution and reg.world_constructor then
-    world_ok, world_err = pcall(reg.world_constructor)
-    if world_ok and type(world_err) == "table" then
-      world = world_err
-      world_err = nil
-    elseif world_ok then
-      world = {}
-      world_err = nil
-    end
-  end
-
-  if world.attach == nil then
-    world.attach = function(_, data, media_type)
-      local entry = {data = tostring(data or ""), media_type = media_type or "text/plain"}
-      if active_record then
-        active_record.embeddings = active_record.embeddings or {}
-        active_record.embeddings[#active_record.embeddings + 1] = entry
-      else
-        result.attachments[#result.attachments + 1] = entry
-      end
-    end
-  end
-
-  if world.log == nil then
-    world.log = function(_, text)
-      local entry = tostring(text or "")
-      if active_record then
-        active_record.output = active_record.output or {}
-        active_record.output[#active_record.output + 1] = entry
-      else
-        result.logs[#result.logs + 1] = entry
-      end
-    end
-  end
+  local active_ref = {record = nil}
+  local world, world_ok, world_err = create_world(reg, opts, skip_execution, active_ref, result)
 
   local prev_world = _G.World
   _G.World = world
@@ -328,8 +446,19 @@ local function run_scenario_once(feature, scenario, opts, report, skip_execution
     if before_ok and not opts.dry_run and not skip_execution then
       before_ok, before_err = run_hooks(reg.before, scenario.tags, world, scenario_info_of(result))
     end
-    local failed = skip_execution or not before_ok
-    local has_undefined, has_ambiguous = false, false
+    local ctx = {
+      reg = reg,
+      opts = opts,
+      report = report,
+      scenario = scenario,
+      world = world,
+      result = result,
+      active_ref = active_ref,
+      skip_execution = skip_execution,
+      failed = skip_execution or not before_ok,
+      has_undefined = false,
+      has_ambiguous = false,
+    }
     if not before_ok then
       local msg = failure_message(before_err)
       result.status = "failed"
@@ -337,109 +466,26 @@ local function run_scenario_once(feature, scenario, opts, report, skip_execution
       result.hook_error = append_error(result.hook_error, msg)
     end
 
-    local function execute_step(step, section)
-      local record = {
-        keyword = step.keyword,
-        text = step.text,
-        line = step.line,
-        section = section,
-        argument = step.argument,
-      }
-      result.steps[#result.steps + 1] = record
-      if skip_execution or (failed and not opts.dry_run) then
-        record.status = "skipped"
-        record.duration = 0
-        return
-      end
-
-      local started = os.clock()
-      local state, match = dsl.resolve(step)
-      if state == "undefined" then
-        record.status = "undefined"
-        record.snippet = dsl.snippet(step)
-        report.snippets[#report.snippets + 1] = record.snippet
-        has_undefined = true
-        if not opts.dry_run then
-          failed = true
-          result.status = "undefined"
-        end
-      elseif state == "ambiguous" then
-        local names = {}
-        for _, item in ipairs(match) do
-          local loc = item.definition.location
-          if loc then
-            names[#names + 1] = loc.file .. ":" .. tostring(loc.line)
-          else
-            names[#names + 1] = item.definition.pattern
-          end
-        end
-        record.status = "ambiguous"
-        record.error = "Ambiguous step definition: " .. table.concat(names, ", ")
-        has_ambiguous = true
-        if not opts.dry_run then
-          failed = true
-          result.status = "ambiguous"
-        end
-      elseif opts.dry_run then
-        record.status = "skipped"
-      else
-        record.match_location = match.definition.location
-        active_record = record
-        local before_step_ok, before_step_err = run_hooks(reg.before_step, scenario.tags, world, step)
-        if not before_step_ok then
-          record.status = "failed"
-          record.error = failure_message(before_step_err)
-          failed = true
-          result.status = "failed"
-        else
-          local argument = step.argument and step.argument.value
-          local ok, err = pcall(dsl.invoke, match, argument)
-          if ok then
-            record.status = "passed"
-          elseif dsl.is_pending(err) then
-            record.status = "pending"
-            record.error = err.message
-            failed = true
-            result.status = "pending"
-          else
-            record.status = "failed"
-            record.error = failure_message(err)
-            failed = true
-            result.status = "failed"
-          end
-        end
-        local after_step_ok, after_step_err = run_teardown_hooks(reg.after_step, scenario.tags, world, step, record)
-        active_record = nil
-        if not after_step_ok then
-          record.error = append_error(record.error, after_step_err)
-          if record.status ~= "failed" then record.status = "failed" end
-          failed = true
-          result.status = "failed"
-        end
-      end
-      record.duration = os.clock() - started
-    end
-
     if feature.background then
       for _, step in ipairs(feature.background.steps or {}) do
-        execute_step(step, "background")
+        execute_step(ctx, step, "background")
       end
     end
     if scenario.rule and scenario.rule.background then
       for _, step in ipairs(scenario.rule.background.steps or {}) do
-        execute_step(step, "rule_background")
+        execute_step(ctx, step, "rule_background")
       end
     end
     for _, step in ipairs(scenario.steps or {}) do
-      execute_step(step, "scenario")
+      execute_step(ctx, step, "scenario")
     end
 
     if skip_execution then
       result.status = "skipped"
     elseif opts.dry_run then
-      if has_ambiguous then
+      if ctx.has_ambiguous then
         result.status = "ambiguous"
-      elseif has_undefined then
+      elseif ctx.has_undefined then
         result.status = "undefined"
       else
         result.status = "skipped"
@@ -454,29 +500,9 @@ local function run_scenario_once(feature, scenario, opts, report, skip_execution
     end
   end
 
-  -- Wrap with matching Around hooks
-  local chain = execute_body
-  if not opts.dry_run and not skip_execution then
-    local matching_around = {}
-    for _, hook in ipairs(reg.around or {}) do
-      if tag_expression.match(hook.tag_expr, scenario.tags) then
-        matching_around[#matching_around + 1] = hook
-      end
-    end
-    for i = #matching_around, 1, -1 do
-      local hook = matching_around[i]
-      local next_fn = chain
-      chain = function()
-        local ok, err = pcall(hook.fn, world, next_fn, scenario_info_of(result))
-        if not ok then
-          local msg = failure_message(err)
-          result.status = "failed"
-          result.before_hook_errors[#result.before_hook_errors + 1] = msg
-          result.hook_error = append_error(result.hook_error, msg)
-        end
-      end
-    end
-  end
+  local chain = (opts.dry_run or skip_execution)
+    and execute_body
+    or wrap_around_hooks(reg, scenario, world, result, execute_body)
 
   chain()
   _G.World = prev_world
@@ -495,8 +521,8 @@ function runner.run(opts)
     features = {},
     scenarios = {},
     counts = {
-      scenarios = {passed = 0, failed = 0, pending = 0, undefined = 0, ambiguous = 0, skipped = 0},
-      steps = {passed = 0, failed = 0, pending = 0, undefined = 0, ambiguous = 0, skipped = 0},
+      scenarios = status.new_counts(),
+      steps = status.new_counts(),
     },
     snippets = {},
     errors = {},
@@ -520,9 +546,7 @@ function runner.run(opts)
     end
   end
 
-  -- Collect matching scenarios per feature
-  local work_items = {}
-  local feature_map = {}
+  local work_items, feature_map = {}, {}
   for _, feature in ipairs(opts.features or {}) do
     local feature_result = {
       name = feature.name,
@@ -570,11 +594,7 @@ function runner.run(opts)
     report.scenarios[#report.scenarios + 1] = result
     feature_result.scenarios[#feature_result.scenarios + 1] = result
 
-    local status = result.status
-    if opts.fail_fast
-      and (status == "failed" or status == "ambiguous"
-        or (opts.strict and (status == "undefined" or status == "pending")))
-    then
+    if opts.fail_fast and status.is_failure(result.status, opts.strict) then
       break
     end
   end

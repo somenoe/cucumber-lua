@@ -1,3 +1,5 @@
+local status = require("cucumber.status")
+
 local junit = {}
 
 local function escape(value)
@@ -32,18 +34,15 @@ function junit.format(report, options)
       if scenario.rule and scenario.rule.name then
         classname = classname .. "." .. scenario.rule.name
       end
-      local status = scenario.status or "passed"
+      local state = scenario.status or "passed"
       local content = ""
-      if status == "failed"
-        or status == "ambiguous"
-        or ((status == "undefined" or status == "pending") and options.strict)
-      then
+      if status.is_failure(state, options.strict) then
         failures = failures + 1
         local msg = escape(scenario_message(scenario))
         content = '<failure message="' .. msg .. '">' .. msg .. "</failure>"
-      elseif status == "skipped" or status == "undefined" or status == "pending" then
+      elseif state == "skipped" or state == "undefined" or state == "pending" then
         skipped = skipped + 1
-        content = '<skipped message="' .. escape(status) .. '"/>'
+        content = '<skipped message="' .. escape(state) .. '"/>'
       end
       cases[#cases + 1] = string.format(
         '    <testcase classname="%s" name="%s" time="%.6f">%s</testcase>',

@@ -1,9 +1,9 @@
+local DataTable = require("cucumber.data_table")
 local i18n = require("cucumber.i18n")
 
-local gherkin = {}
-
-local DataTable = {}
-DataTable.__index = DataTable
+local gherkin = {
+  DataTable = DataTable,
+}
 
 local function split_cells(line)
   local cells, cell = {}, {}
@@ -27,11 +27,7 @@ local function split_cells(line)
   for i = 1, #text do
     local char = text:sub(i, i)
     if escaped then
-      if char == "n" then
-        cell[#cell + 1] = "\n"
-      else
-        cell[#cell + 1] = char
-      end
+      cell[#cell + 1] = char == "n" and "\n" or char
       escaped = false
     elseif char == "\\" then
       escaped = true
@@ -48,86 +44,6 @@ local function split_cells(line)
   cells[#cells + 1] = table.concat(cell):match("^%s*(.-)%s*$")
   return cells
 end
-
-local function new_table(rows)
-  return setmetatable(rows, DataTable)
-end
-
-function DataTable:__tostring()
-  local out = {}
-  for _, row in ipairs(self) do
-    local cells = {}
-    for _, value in ipairs(row) do
-      cells[#cells + 1] = tostring(value)
-    end
-    out[#out + 1] = "| " .. table.concat(cells, " | ") .. " |"
-  end
-  return table.concat(out, "\n")
-end
-
-function DataTable:raw()
-  local out = {}
-  for i, row in ipairs(self) do
-    local copy = {}
-    for j, value in ipairs(row) do
-      copy[j] = value
-    end
-    out[i] = copy
-  end
-  return out
-end
-
-function DataTable:rows()
-  local out = {}
-  for i = 2, #self do
-    local copy = {}
-    for j, value in ipairs(self[i]) do
-      copy[j] = value
-    end
-    out[#out + 1] = copy
-  end
-  return out
-end
-
-function DataTable:hashes()
-  local out, header = {}, self[1] or {}
-  for i = 2, #self do
-    local item = {}
-    for j, key in ipairs(header) do
-      item[key] = self[i][j]
-    end
-    out[#out + 1] = item
-  end
-  return out
-end
-
-function DataTable:rows_hash()
-  local out = {}
-  for i = 1, #self do
-    if self[i][1] ~= nil then
-      out[self[i][1]] = self[i][2]
-    end
-  end
-  return out
-end
-
-function DataTable:transpose()
-  if #self == 0 then
-    return new_table({})
-  end
-  local col_count = #self[1]
-  local out = {}
-  for c = 1, col_count do
-    local row = {}
-    for r = 1, #self do
-      row[r] = self[r][c]
-    end
-    out[c] = row
-  end
-  return new_table(out)
-end
-
-gherkin.DataTable = DataTable
 
 local function tags_from(line)
   local without_comment = line:gsub("%s+#.*$", "")
@@ -154,6 +70,25 @@ local function match_colon_keyword(trimmed, keywords)
     if trimmed:sub(1, #prefix) == prefix then
       local rest = trimmed:sub(#prefix + 1):match("^%s*(.-)%s*$")
       return kw, rest
+    end
+  end
+  return nil
+end
+
+local BLOCK_KEYWORDS = {
+  {kind = "feature", field = "feature"},
+  {kind = "rule", field = "rule"},
+  {kind = "background", field = "background"},
+  {kind = "scenario_outline", field = "scenario_outline"},
+  {kind = "scenario", field = "scenario"},
+  {kind = "examples", field = "examples"},
+}
+
+local function match_block_keyword(trimmed, dialect)
+  for _, entry in ipairs(BLOCK_KEYWORDS) do
+    local kw, name = match_colon_keyword(trimmed, dialect[entry.field])
+    if kw then
+      return entry.kind, kw, name
     end
   end
   return nil
@@ -187,16 +122,125 @@ local function match_step_keyword(trimmed, dialect)
   return nil
 end
 
-function gherkin.parse(text, path)
+local function split_lines(text)
   local lines = {}
-  text = (text or ""):gsub("^\239\187\191", ""):gsub("\r\n", "\n"):gsub("\r", "\n")
-  for line in (text .. "\n"):gmatch("(.-)\n") do
+  local normalized = (text or ""):gsub("^\239\187\191", ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+  for line in (normalized .. "\n"):gmatch("(.-)\n") do
     lines[#lines + 1] = line
   end
   if #lines > 0 and lines[#lines] == "" then
     lines[#lines] = nil
   end
+  return lines
+end
 
+local function parse_doc_string(lines, i, indent, trimmed, current, path)
+  local line_no = i
+  if not current or not current.steps or not current.steps[#current.steps] then
+    return nil, feature_error(path, line_no, "DocString without a step")
+  end
+  if current.current_examples then
+    return nil, feature_error(path, line_no, "DocString not allowed after Examples")
+  end
+  local step = current.steps[#current.steps]
+  if step.argument then
+    return nil, feature_error(path, line_no, "Step already has an argument")
+  end
+
+  local delimiter = trimmed:sub(1, 3)
+  local media = trimmed:sub(4):match("^%s*(.-)%s*$")
+  local body = {}
+  i = i + 1
+  while i <= #lines and not lines[i]:match("^%s*" .. delimiter .. "%s*$") do
+    body[#body + 1] = lines[i]
+    i = i + 1
+  end
+  if i > #lines then
+    return nil, feature_error(path, line_no, "unclosed DocString")
+  end
+
+  local escaped_delim = delimiter == '"""' and '\\"\\"\\"' or "\\`\\`\\`"
+  for j, value in ipairs(body) do
+    local leading = #(value:match("^(%s*)") or "")
+    local dedented = value:sub(math.min(leading, indent) + 1)
+    body[j] = dedented:gsub(escaped_delim, delimiter)
+  end
+  step.argument = {
+    type = "doc_string",
+    content_type = media ~= "" and media or nil,
+    value = table.concat(body, "\n"),
+    line = line_no,
+  }
+  return i + 1
+end
+
+local function parse_table_block(lines, i, current, path)
+  local line_no = i
+  if current and current.current_examples then
+    local examples = current.current_examples
+    local cells = split_cells(lines[i])
+    if #examples.rows > 0 and #cells ~= #examples.rows[1].cells then
+      return nil, feature_error(path, line_no, "inconsistent cell count in Examples table")
+    end
+    examples.rows[#examples.rows + 1] = {cells = cells, line = line_no}
+    return i + 1, true
+  end
+
+  if not current or not current.steps or not current.steps[#current.steps] then
+    return nil, feature_error(path, line_no, "DataTable without a step")
+  end
+  local step = current.steps[#current.steps]
+  if step.argument then
+    return nil, feature_error(path, line_no, "Step already has an argument")
+  end
+
+  local rows, expected_cols = {}, nil
+  while i <= #lines do
+    local row_trimmed = lines[i]:match("^%s*(.-)%s*$") or lines[i]
+    if row_trimmed:sub(1, 1) == "|" then
+      local cells = split_cells(lines[i])
+      if expected_cols == nil then
+        expected_cols = #cells
+      elseif #cells ~= expected_cols then
+        return nil, feature_error(path, i, "inconsistent cell count in DataTable")
+      end
+      rows[#rows + 1] = cells
+      i = i + 1
+    elseif row_trimmed:sub(1, 1) == "#" then
+      i = i + 1
+    else
+      break
+    end
+  end
+  step.argument = {type = "data_table", value = DataTable.new(rows), line = line_no}
+  return i, false
+end
+
+local function finalize_scenarios(scenarios)
+  for _, scenario in ipairs(scenarios or {}) do
+    for _, examples in ipairs(scenario.examples or {}) do
+      local rows = examples.rows
+      if #rows > 0 then
+        local header = rows[1].cells
+        examples.header = header
+        examples.data = {}
+        for r = 2, #rows do
+          local item = {line = rows[r].line, values = {}}
+          for c, key in ipairs(header) do
+            item.values[key] = rows[r].cells[c]
+          end
+          examples.data[#examples.data + 1] = item
+        end
+      else
+        examples.header, examples.data = {}, {}
+      end
+    end
+    scenario.current_examples = nil
+  end
+end
+
+function gherkin.parse(text, path)
+  local lines = split_lines(text)
   local dialect = i18n.get("en")
   local seen_content = false
   local feature, current, current_rule, pending_tags, description_target
@@ -229,140 +273,51 @@ function gherkin.parse(text, path)
       i = i + 1
     elseif trimmed:match('^"""') or trimmed:match("^```") then
       seen_content = true
-      if not current or not current.steps or not current.steps[#current.steps] then
-        return nil, feature_error(path, line_no, "DocString without a step")
-      end
-      if current.current_examples then
-        return nil, feature_error(path, line_no, "DocString not allowed after Examples")
-      end
-      local step = current.steps[#current.steps]
-      if step.argument then
-        return nil, feature_error(path, line_no, "Step already has an argument")
-      end
-      local delimiter = trimmed:sub(1, 3)
-      local media = trimmed:sub(4):match("^%s*(.-)%s*$")
-      local body, closing_indent = {}, indent
-      i = i + 1
-      while i <= #lines and not lines[i]:match("^%s*" .. delimiter .. "%s*$") do
-        body[#body + 1] = lines[i]
-        i = i + 1
-      end
-      if i > #lines then
-        return nil, feature_error(path, line_no, "unclosed DocString")
-      end
-      local escaped_delim = delimiter == '"""' and '\\"\\"\\"' or "\\`\\`\\`"
-      for j, value in ipairs(body) do
-        local leading = #(value:match("^(%s*)") or "")
-        local dedented = value:sub(math.min(leading, closing_indent) + 1)
-        body[j] = dedented:gsub(escaped_delim, delimiter)
-      end
-      step.argument = {
-        type = "doc_string",
-        content_type = media ~= "" and media or nil,
-        value = table.concat(body, "\n"),
-        line = line_no,
-      }
-      i = i + 1
+      local next_i, err = parse_doc_string(lines, i, indent, trimmed, current, path)
+      if not next_i then return nil, err end
+      i = next_i
     elseif trimmed:sub(1, 1) == "|" then
       seen_content = true
-      if current and current.current_examples then
-        local examples = current.current_examples
-        local cells = split_cells(raw)
-        if #examples.rows > 0 and #cells ~= #examples.rows[1].cells then
-          return nil, feature_error(path, line_no, "inconsistent cell count in Examples table")
-        end
-        examples.rows[#examples.rows + 1] = {cells = cells, line = line_no}
-        description_target = nil
-        i = i + 1
-      else
-        if not current or not current.steps or not current.steps[#current.steps] then
-          return nil, feature_error(path, line_no, "DataTable without a step")
-        end
-        local step = current.steps[#current.steps]
-        if step.argument then
-          return nil, feature_error(path, line_no, "Step already has an argument")
-        end
-        local rows = {}
-        local expected_cols = nil
-        while i <= #lines do
-          local row_trimmed = lines[i]:match("^%s*(.-)%s*$") or lines[i]
-          if row_trimmed:sub(1, 1) == "|" then
-            local cells = split_cells(lines[i])
-            if expected_cols == nil then
-              expected_cols = #cells
-            elseif #cells ~= expected_cols then
-              return nil, feature_error(path, i, "inconsistent cell count in DataTable")
-            end
-            rows[#rows + 1] = cells
-            i = i + 1
-          elseif row_trimmed:sub(1, 1) == "#" then
-            i = i + 1
-          else
-            break
-          end
-        end
-        step.argument = {type = "data_table", value = new_table(rows), line = line_no}
-      end
+      local next_i, clear_desc_or_err = parse_table_block(lines, i, current, path)
+      if not next_i then return nil, clear_desc_or_err end
+      if clear_desc_or_err then description_target = nil end
+      i = next_i
     else
       seen_content = true
-      local f_kw, f_name = match_colon_keyword(trimmed, dialect.feature)
-      local r_kw, r_name = nil, nil
-      local b_kw, b_name = nil, nil
-      local so_kw, so_name = nil, nil
-      local s_kw, s_name = nil, nil
-      local ex_kw, ex_name = nil, nil
-
-      if not f_kw then r_kw, r_name = match_colon_keyword(trimmed, dialect.rule) end
-      if not f_kw and not r_kw then b_kw, b_name = match_colon_keyword(trimmed, dialect.background) end
-      if not f_kw and not r_kw and not b_kw then
-        so_kw, so_name = match_colon_keyword(trimmed, dialect.scenario_outline)
-      end
-      if not f_kw and not r_kw and not b_kw and not so_kw then
-        s_kw, s_name = match_colon_keyword(trimmed, dialect.scenario)
-      end
-      if not f_kw and not r_kw and not b_kw and not so_kw and not s_kw then
-        ex_kw, ex_name = match_colon_keyword(trimmed, dialect.examples)
-      end
-
-      if f_kw then
+      local kind, kw, name = match_block_keyword(trimmed, dialect)
+      if kind == "feature" then
         if feature then
           return nil, feature_error(path, line_no, "multiple Feature declarations")
         end
         feature = {
           type = "feature",
-          keyword = f_kw,
-          name = f_name,
+          keyword = kw,
+          name = name,
           line = line_no,
           path = path,
           tags = pending_tags or {},
           scenarios = {},
           rules = {},
         }
-        current_rule = nil
-        pending_tags = nil
-        description_target = feature
-        last_primary = nil
+        current_rule, pending_tags, description_target, last_primary = nil, nil, feature, nil
         i = i + 1
-      elseif r_kw then
+      elseif kind == "rule" then
         if not feature then
           return nil, feature_error(path, line_no, "Rule before Feature")
         end
         local rule = {
           type = "rule",
-          keyword = r_kw,
-          name = r_name,
+          keyword = kw,
+          name = name,
           line = line_no,
           tags = pending_tags or {},
           background = nil,
           scenarios = {},
         }
         feature.rules[#feature.rules + 1] = rule
-        current_rule, current = rule, nil
-        pending_tags = nil
-        description_target = rule
-        last_primary = nil
+        current_rule, current, pending_tags, description_target, last_primary = rule, nil, nil, rule, nil
         i = i + 1
-      elseif b_kw then
+      elseif kind == "background" then
         if not feature then
           return nil, feature_error(path, line_no, "Background before Feature")
         end
@@ -378,27 +333,23 @@ function gherkin.parse(text, path)
         end
         local background = {
           type = "background",
-          keyword = b_kw,
-          name = b_name,
+          keyword = kw,
+          name = name,
           line = line_no,
           steps = {},
           tags = {},
         }
         container.background = background
-        current = background
-        description_target = background
-        last_primary = nil
+        current, description_target, last_primary = background, background, nil
         i = i + 1
-      elseif so_kw or s_kw then
+      elseif kind == "scenario_outline" or kind == "scenario" then
         if not feature then
           return nil, feature_error(path, line_no, "Scenario before Feature")
         end
-        local keyword = so_kw or s_kw
-        local scenario_name = so_kw and so_name or s_name
         current = {
-          type = so_kw and "scenario_outline" or "scenario",
-          keyword = keyword,
-          name = scenario_name,
+          type = kind,
+          keyword = kw,
+          name = name,
           line = line_no,
           tags = pending_tags or {},
           steps = {},
@@ -406,17 +357,15 @@ function gherkin.parse(text, path)
         }
         local scenarios = current_rule and current_rule.scenarios or feature.scenarios
         scenarios[#scenarios + 1] = current
-        pending_tags = nil
-        description_target = current
-        last_primary = nil
+        pending_tags, description_target, last_primary = nil, current, nil
         i = i + 1
-      elseif ex_kw then
+      elseif kind == "examples" then
         if not current or current.type ~= "scenario_outline" then
           return nil, feature_error(path, line_no, "Examples outside Scenario Outline")
         end
         local examples = {
-          keyword = ex_kw,
-          name = ex_name,
+          keyword = kw,
+          name = name,
           line = line_no,
           tags = pending_tags or {},
           rows = {},
@@ -471,29 +420,6 @@ function gherkin.parse(text, path)
   end
   if pending_tags and #pending_tags > 0 then
     return nil, feature_error(path, #lines, "dangling tags at end of file")
-  end
-
-  local function finalize_scenarios(scenarios)
-    for _, scenario in ipairs(scenarios or {}) do
-      for _, examples in ipairs(scenario.examples or {}) do
-        local rows = examples.rows
-        if #rows > 0 then
-          local header = rows[1].cells
-          examples.header = header
-          examples.data = {}
-          for r = 2, #rows do
-            local item = {line = rows[r].line, values = {}}
-            for c, key in ipairs(header) do
-              item.values[key] = rows[r].cells[c]
-            end
-            examples.data[#examples.data + 1] = item
-          end
-        else
-          examples.header, examples.data = {}, {}
-        end
-      end
-      scenario.current_examples = nil
-    end
   end
 
   finalize_scenarios(feature.scenarios)

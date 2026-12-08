@@ -1,5 +1,6 @@
--- luacheck: ignore 111 112 113 212
 local inspect = require("inspect")
+
+local spec = {}
 local passes = 0
 local fails = 0
 local failures = {}
@@ -7,95 +8,98 @@ local failures = {}
 local descriptions = {
   size = 0,
   items = {},
-
-  push = function(s, item)
-    s.size = s.size + 1
-    s.items[s.size] = item
-  end,
-
-  pop = function(s)
-    if s.size <= 0 then return nil end
-    local item = s.items[s.size]
-    s.size = s.size - 1
-    return item
-  end,
-
-  concatenate = function(s)
-    local str = ""
-    for i = 1, s.size do
-      if i == 1 then
-        str = s.items[i]
-      else
-        str = str .. " (" .. s.items[i] .. ")"
-      end
-    end
-    return str
-  end,
 }
 
-function describe(name, fn)
+function descriptions:push(item)
+  self.size = self.size + 1
+  self.items[self.size] = item
+end
+
+function descriptions:pop()
+  if self.size <= 0 then return nil end
+  local item = self.items[self.size]
+  self.size = self.size - 1
+  return item
+end
+
+function descriptions:concatenate()
+  local parts = {}
+  for i = 1, self.size do
+    if i == 1 then
+      parts[i] = self.items[i]
+    else
+      parts[i] = " (" .. self.items[i] .. ")"
+    end
+  end
+  return table.concat(parts)
+end
+
+local function red(str)
+  return "\27[31m" .. str .. "\27[0m"
+end
+
+local function green(str)
+  return "\27[32m" .. str .. "\27[0m"
+end
+
+local function traceback()
+  local line = string.match(debug.traceback(), "[^\n]+in function <[^\n]+")
+  if line then
+    return (string.gsub(string.gsub(line, ": in function <.+>", ""), "%s+", ""))
+  end
+end
+
+local function record_failure(name, err)
+  local msg = type(err) == "table" and err.message or tostring(err or "")
+  failures[#failures + 1] = red("\nFAIL ") .. descriptions:concatenate() .. " " .. name .. ":\n  - " .. msg
+end
+
+function spec.describe(name, fn)
   descriptions:push(name)
   fn()
   descriptions:pop()
 end
 
-function it(name, fn)
+function spec.it(name, fn)
   local pass, err = pcall(fn)
   if pass then
     passes = passes + 1
     io.write(green("."))
   else
     fails = fails + 1
-    recordFailure(name, err)
+    record_failure(name, err)
     io.write(red("."))
   end
 end
 
-function fail(message)
+function spec.fail(message)
   error({message = message .. "\n    " .. (traceback() or "")})
 end
 
-function recordFailure(name, err)
-  local msg = type(err) == "table" and err.message or tostring(err or "")
-  table.insert(
-    failures,
-    red("\nFAIL ") .. descriptions:concatenate() .. " " .. name .. ":\n  - " .. msg
-  )
-end
-
-function traceback()
-  local line = string.match(debug.traceback(), "[^\n]+in function <[^\n]+")
-  if line then
-    return string.gsub(string.gsub(line, ": in function <.+>", ""), "%s+", "")
-  end
-end
-
-function red(str)
-  return "\27[31m" .. str .. "\27[0m"
-end
-
-function green(str)
-  return "\27[32m" .. str .. "\27[0m"
-end
-
-function equal(a, b)
+function spec.equal(a, b)
   if a ~= b then
-    fail("expected " .. inspect(a) .. " to equal " .. inspect(b))
+    spec.fail("expected " .. inspect(a) .. " to equal " .. inspect(b))
   end
 end
 
-function printFailures()
+function spec.print_failures()
   for _, v in ipairs(failures) do
     print(v)
   end
 end
 
-function printSummary()
+function spec.print_summary()
   print(green(passes) .. " passed, " .. red(fails) .. " failed")
   return fails
 end
 
--- luacheck: ignore 142
-function string.endsWith(str, ending)
-  return ending == "" or string.sub(str, -string.len(ending)) == ending
+function spec.install_globals()
+  _G.describe = spec.describe
+  _G.it = spec.it
+  _G.equal = spec.equal
+  _G.fail = spec.fail
+  return spec
 end
+
+spec.install_globals()
+return spec

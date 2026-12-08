@@ -1,3 +1,5 @@
+local compat = require("cucumber.compat")
+
 local fs = {}
 
 local ok_lfs, lfs = pcall(require, "lfs")
@@ -11,13 +13,6 @@ local function quote(value)
     return '"' .. value:gsub('"', '""') .. '"'
   end
   return "'" .. value:gsub("'", "'\\''") .. "'"
-end
-
-local function shell_status(a, b, c)
-  if type(a) == "number" then return a == 0 end
-  if a == true and b == "exit" then return c == 0 end
-  if type(c) == "number" then return c == 0 end
-  return a == true
 end
 
 function fs.normalize(path)
@@ -54,12 +49,12 @@ local function attributes(path)
   local command = windows and ("if exist " .. quote(target) .. " (exit 0) else (exit 1)")
     or ("test -e " .. quote(path))
   local a, b, c = os.execute(command)
-  if not shell_status(a, b, c) then return nil end
+  if not compat.shell_ok(a, b, c) then return nil end
   local dir_target = windows and (target:sub(-1) == "\\" and target or (target .. "\\")) or path
   local dir_command = windows and ("if exist " .. quote(dir_target) .. " (exit 0) else (exit 1)")
     or ("test -d " .. quote(path))
   a, b, c = os.execute(dir_command)
-  return {mode = shell_status(a, b, c) and "directory" or "file"}
+  return {mode = compat.shell_ok(a, b, c) and "directory" or "file"}
 end
 
 function fs.is_dir(path)
@@ -91,7 +86,7 @@ function fs.list_dir(path)
       if name ~= "." and name ~= ".." then entries[#entries + 1] = name end
     end
     local a, b, c = pipe:close()
-    if not shell_status(a, b, c) then
+    if not compat.shell_ok(a, b, c) then
       if windows and #entries == 0 and fs.is_dir(path) then return entries end
       return nil, "cannot list directory: " .. tostring(path)
     end

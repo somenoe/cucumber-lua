@@ -97,4 +97,16 @@ describe("Step and hook DSL", function()
     equal(dsl.is_pending(err), true)
     equal(err.message, "later")
   end)
+
+  it("installs and uninstalls DSL globals cleanly", function()
+    dsl.uninstall_globals()
+    local sentinel = function() end
+    _G.Given = sentinel
+    dsl.install_globals()
+    assert(_G.Given ~= sentinel)
+    assert(type(_G.World) == "table")
+    dsl.uninstall_globals()
+    equal(_G.Given, sentinel)
+    _G.Given = nil
+  end)
 end)

@@ -1,3 +1,5 @@
+local status = require("cucumber.status")
+
 local rerun = {}
 
 function rerun.format(report, options)
@@ -6,11 +8,7 @@ function rerun.format(report, options)
   local by_file, order = {}, {}
 
   for _, scenario in ipairs(report and report.scenarios or {}) do
-    local status = scenario.status
-    local should_rerun = status == "failed"
-      or status == "ambiguous"
-      or (strict and (status == "undefined" or status == "pending"))
-    if should_rerun and scenario.path and scenario.line then
+    if status.is_failure(scenario.status, strict) and scenario.path and scenario.line then
       if not by_file[scenario.path] then
         by_file[scenario.path] = {}
         order[#order + 1] = scenario.path
