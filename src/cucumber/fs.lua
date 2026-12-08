@@ -1,0 +1,118 @@
+local fs = {}
+
+local ok_lfs, lfs = pcall(require, "lfs")
+if not ok_lfs then lfs = nil end
+
+local windows = package.config and package.config:sub(1, 1) == "\\"
+
+local function quote(value)
+  value = tostring(value)
+  if windows then
+    return '"' .. value:gsub('"', '""') .. '"'
+  end
+  return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
+local function shell_status(a, b, c)
+  if type(a) == "number" then return a == 0 end
+  if a == true and b == "exit" then return c == 0 end
+  if type(c) == "number" then return c == 0 end
+  return a == true
+end
+
+function fs.join(...)
+  local parts = {...}
+  local out = ""
+  for i = 1, #parts do
+    local part = tostring(parts[i] or ""):gsub("\\", "/")
+    if part ~= "" then
+      if out == "" then
+        out = part:gsub("/+$", "")
+        if out == "" and part:sub(1, 1) == "/" then out = "/" end
+        if out:match("^%a:$") and part:match("^%a:/+$") then out = out .. "/" end
+      else
+        local prefix = out:gsub("/+$", "")
+        if prefix == "" and out:sub(1, 1) == "/" then prefix = "/" end
+        part = part:gsub("^/+", ""):gsub("/+$", "")
+        out = prefix == "/" and (prefix .. part) or (prefix .. "/" .. part)
+      end
+    end
+  end
+  return out
+end
+
+local function attributes(path)
+  if lfs then return lfs.attributes(path) end
+  local command = windows and ("if exist " .. quote(path) .. " (exit 0) else (exit 1)")
+    or ("test -e " .. quote(path))
+  local a, b, c = os.execute(command)
+  if not shell_status(a, b, c) then return nil end
+  local dir_command = windows and ("if exist " .. quote(fs.join(path, "*")) .. " (exit 0) else (exit 1)")
+    or ("test -d " .. quote(path))
+  a, b, c = os.execute(dir_command)
+  return {mode = shell_status(a, b, c) and "directory" or "file"}
+end
+
+function fs.is_dir(path)
+  local attr = attributes(path)
+  return attr ~= nil and attr.mode == "directory"
+end
+
+function fs.is_file(path)
+  local attr = attributes(path)
+  return attr ~= nil and attr.mode == "file"
+end
+
+function fs.list_dir(path)
+  local entries = {}
+  if lfs then
+    local ok, iter, state = pcall(lfs.dir, path)
+    if not ok then return nil, iter end
+    for name in iter, state do
+      if name ~= "." and name ~= ".." then entries[#entries + 1] = name end
+    end
+  else
+    local command = windows and ("dir /b /a " .. quote(path) .. " 2>NUL") or ("ls -A " .. quote(path) .. " 2>/dev/null")
+    local pipe, err = io.popen(command, "r")
+    if not pipe then return nil, err end
+    for name in pipe:lines() do
+      if name ~= "." and name ~= ".." then entries[#entries + 1] = name end
+    end
+    local a, b, c = pipe:close()
+    if not shell_status(a, b, c) then return nil, "cannot list directory: " .. tostring(path) end
+  end
+  table.sort(entries)
+  return entries
+end
+
+function fs.find_files(path, suffix)
+  local result = {}
+  local function visit(dir)
+    local entries, err = fs.list_dir(dir)
+    if not entries then return nil, err end
+    for _, name in ipairs(entries) do
+      local full = fs.join(dir, name)
+      if fs.is_dir(full) then
+        local ok, visit_err = visit(full)
+        if not ok then return nil, visit_err end
+      elseif not suffix or name:sub(-#suffix) == suffix then
+        result[#result + 1] = full
+      end
+    end
+    return true
+  end
+  local ok, err = visit(path)
+  if not ok then return nil, err end
+  table.sort(result)
+  return result
+end
+
+function fs.read_file(path)
+  local file, err = io.open(path, "rb")
+  if not file then return nil, err end
+  local contents = file:read("*a")
+  file:close()
+  return (contents:gsub("\r\n", "\n"))
+end
+
+return fs
