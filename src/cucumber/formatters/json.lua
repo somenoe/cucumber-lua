@@ -71,12 +71,17 @@ end
 function json.format(report)
   local features = array()
   for _, feature in ipairs(report and report.features or {}) do
-    local item = {id=(feature.name or ""):lower():gsub("[^%w]+", "-"), uri=feature.path or "", keyword="Feature", name=feature.name or "", description=feature.description or "", line=feature.line, tags=tags(feature.tags), elements=array()}
+    local item = {id=(feature.name or ""):lower():gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""), uri=feature.path or "", keyword="Feature", name=feature.name or "", description=feature.description or "", line=feature.line, tags=tags(feature.tags), elements=array()}
     for _, scenario in ipairs(feature.scenarios or {}) do item.elements[#item.elements + 1] = element(scenario) end
     if report and report.hook_errors and #report.hook_errors > 0 and #features == 0 then
       item.before = array()
       for _, message in ipairs(report.hook_errors) do item.before[#item.before + 1] = {result={status="failed", error_message=tostring(message)}} end
     end
+    features[#features + 1] = item
+  end
+  if #features == 0 and report and report.hook_errors and #report.hook_errors > 0 then
+    local item = {id="cucumber", uri="", keyword="Feature", name="cucumber", description="", line=1, tags=array(), elements=array(), before=array()}
+    for _, message in ipairs(report.hook_errors) do item.before[#item.before + 1] = {result={status="failed", error_message=tostring(message)}} end
     features[#features + 1] = item
   end
   return encode(features)

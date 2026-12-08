@@ -93,8 +93,11 @@ function dsl.invoke(match, argument)
   local count = captures.n or #captures
   local args = {}
   for i = 1, count do args[i] = captures[i] end
-  args[count + 1] = argument
-  return match.definition.fn(unpack_values(args, 1, count + 1))
+  if argument ~= nil then
+    count = count + 1
+    args[count] = argument
+  end
+  return match.definition.fn(unpack_values(args, 1, count))
 end
 
 function dsl.is_pending(err)
@@ -105,7 +108,7 @@ function dsl.snippet(step)
   local keyword = step.primary_keyword or step.keyword or "Given"
   if keyword == "And" or keyword == "But" or keyword == "*" then keyword = "Given" end
   local escaped = step.text:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1")
-  return string.format("%s(%q, function()\n  -- Write code here that turns the phrase above into concrete actions\n  error(%q)\nend)", keyword, "^" .. escaped .. "$", "Pending")
+  return string.format("%s(%q, function()\n  -- Write code here that turns the phrase above into concrete actions\n  Pending(%q)\nend)", keyword, "^" .. escaped .. "$", "Write code here that turns the phrase above into concrete actions")
 end
 
 return dsl

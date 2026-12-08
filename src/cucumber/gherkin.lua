@@ -60,7 +60,7 @@ end
 
 function DataTable:rows_hash()
   local out = {}
-  for i = 2, #self do
+  for i = 1, #self do
     if self[i][1] ~= nil then out[self[i][1]] = self[i][2] end
   end
   return out
@@ -115,20 +115,15 @@ function gherkin.parse(text, path)
       local body, closing_indent = {}, indent
       i = i + 1
       local closing = delimiter
-      while i <= #lines and not lines[i]:match("^%s*" .. closing) do
+      while i <= #lines and not lines[i]:match("^%s*" .. closing .. "%s*$") do
         body[#body + 1] = lines[i]
         i = i + 1
       end
       if i > #lines then return nil, feature_error(path, line_no, "unclosed DocString") end
-      local min_indent
-      for _, value in ipairs(body) do
-        if value:match("%S") then
-          local n = #(value:match("^(%s*)") or "")
-          if not min_indent or n < min_indent then min_indent = n end
-        end
+      for j, value in ipairs(body) do
+        local leading = #(value:match("^(%s*)") or "")
+        body[j] = value:sub(math.min(leading, closing_indent) + 1)
       end
-      min_indent = min_indent or closing_indent
-      for j, value in ipairs(body) do body[j] = value:sub(math.min(#value, min_indent) + 1) end
       current.steps[#current.steps].argument = {type = "doc_string", content_type = media ~= "" and media or nil, value = table.concat(body, "\n"), line = line_no}
       i = i + 1
     elseif trimmed:sub(1, 1) == "|" then
@@ -150,6 +145,7 @@ function gherkin.parse(text, path)
     else
       local name = trimmed:match("^Feature:%s*(.-)%s*$")
       if name then
+        if feature then return nil, feature_error(path, line_no, "multiple Feature declarations") end
         feature = {type = "feature", name = name, line = line_no, path = path, tags = pending_tags or {}, scenarios = {}, rules = {}}
         current_rule = nil
         pending_tags = nil
@@ -183,7 +179,7 @@ function gherkin.parse(text, path)
             if not keyword then keyword, scenario_name = trimmed:match("^(Scenario Template):%s*(.-)%s*$") end
             if not keyword then keyword, scenario_name = trimmed:match("^(Scenario):%s*(.-)%s*$") end
             if not keyword then keyword, scenario_name = trimmed:match("^(Example):%s*(.-)%s*$") end
-            if not feature and (keyword or name) then return nil, feature_error(path, line_no, "Scenario before Feature") end
+            if not feature and keyword then return nil, feature_error(path, line_no, "Scenario before Feature") end
             if keyword then
               current = {type = (keyword == "Scenario Outline" or keyword == "Scenario Template") and "scenario_outline" or "scenario", keyword = keyword, name = scenario_name, line = line_no, tags = pending_tags or {}, steps = {}, examples = {}}
               local scenarios = current_rule and current_rule.scenarios or feature.scenarios
@@ -216,11 +212,6 @@ function gherkin.parse(text, path)
                   if step_keyword ~= "And" and step_keyword ~= "But" and step_keyword ~= "*" then last_primary = step_keyword end
                   current.steps[#current.steps + 1] = {keyword = step_keyword, primary_keyword = primary, text = step_text, line = line_no}
                   description_target = nil
-                  i = i + 1
-                elseif trimmed:match("^|") and current and current.current_examples then
-                  local examples = current.current_examples
-                  local row = {cells = split_cells(raw), line = line_no}
-                  examples.rows[#examples.rows + 1] = row
                   i = i + 1
                 elseif description_target and not trimmed:match("^[%w_]+:") then
                   local old = description_target.description or ""

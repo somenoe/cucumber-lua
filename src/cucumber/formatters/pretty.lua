@@ -99,13 +99,17 @@ function pretty.format(report, options)
     local message = type(item) == "table" and (item.message or item.error) or item
     if message and not seen_errors[tostring(message)] then lines[#lines + 1] = colorize(tostring(message), "failed", enabled) end
   end
-  for _, status in ipairs({"failed", "ambiguous", "undefined", "pending"}) do
+  local groups = {
+    {label = "Failing Scenarios:", statuses = {failed = true, ambiguous = true}},
+    {label = "Undefined Scenarios:", statuses = {undefined = true}},
+    {label = "Pending Scenarios:", statuses = {pending = true}},
+  }
+  for _, group in ipairs(groups) do
     local matches = {}
-    for _, scenario in ipairs(report and report.scenarios or {}) do if scenario.status == status then matches[#matches + 1] = scenario end end
+    for _, scenario in ipairs(report and report.scenarios or {}) do if group.statuses[scenario.status] then matches[#matches + 1] = scenario end end
     if #matches > 0 then
-      local label = (status == "undefined" and "Undefined" or status == "pending" and "Pending" or "Failing") .. " Scenarios:"
-      lines[#lines + 1] = label
-      for _, scenario in ipairs(matches) do lines[#lines + 1] = "cucumber " .. location(scenario.path, scenario.line) .. " # " .. (scenario.keyword or "Scenario") .. ": " .. (scenario.name or "") end
+      lines[#lines + 1] = group.label
+      for _, scenario in ipairs(matches) do lines[#lines + 1] = "cucumber-lua " .. location(scenario.path, scenario.line) .. " # " .. (scenario.keyword or "Scenario") .. ": " .. (scenario.name or "") end
     end
   end
   lines[#lines + 1] = summarize(counts, "scenarios", counts.scenario_statuses) .. ", " .. summarize(counts, "steps", counts.step_statuses)
@@ -125,7 +129,9 @@ function pretty.format(report, options)
   if #snippets > 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "You can implement step definitions for undefined steps with:"
-    for _, snippet in ipairs(snippets) do lines[#lines + 1] = "  " .. tostring(snippet) end
+    for _, snippet in ipairs(snippets) do
+      for line in (tostring(snippet) .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = "  " .. line end
+    end
   end
   return table.concat(lines, "\n")
 end

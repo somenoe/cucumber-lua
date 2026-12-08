@@ -123,24 +123,41 @@ local function expand(feature)
   return out
 end
 
-local function selected_by_line(path, scenario, filter, background)
+local function normalize_path(path)
+  return path and tostring(path):gsub("\\", "/") or nil
+end
+
+local function matches_line(feature, scenario, line)
+  if line == feature.line or line == scenario.line or line == scenario.outline_line or line == (scenario.examples and scenario.examples.line) or line == (scenario.rule and scenario.rule.line) then return true end
+  if feature.background and line == feature.background.line then return true end
+  if scenario.rule and scenario.rule.background and line == scenario.rule.background.line then return true end
+  for _, step in ipairs(scenario.steps or {}) do if line == step.line then return true end end
+  for _, step in ipairs(feature.background and feature.background.steps or {}) do if line == step.line then return true end end
+  for _, step in ipairs(scenario.rule and scenario.rule.background and scenario.rule.background.steps or {}) do if line == step.line then return true end end
+  return false
+end
+
+local function selected_by_line(feature, scenario, filter, line_filters)
+  local norm_path = normalize_path(feature.path)
+  if line_filters and norm_path and line_filters[norm_path] then
+    for _, line in ipairs(line_filters[norm_path]) do
+      if matches_line(feature, scenario, tonumber(line)) then return true end
+    end
+    return false
+  end
   if not filter then return true end
   local file, line
   if type(filter) == "table" then
-    file, line = filter.path, tonumber(filter.line)
+    file, line = normalize_path(filter.path), tonumber(filter.line)
   elseif type(filter) == "number" then
     line = filter
   else
     file, line = tostring(filter):match("^(.*):(%d+)$")
-    line = tonumber(line)
+    file, line = normalize_path(file), tonumber(line)
   end
   if not line then return true end
-  if file and file ~= path then return false end
-  if line == scenario.line or line == scenario.outline_line or line == (scenario.examples and scenario.examples.line) or line == (scenario.rule and scenario.rule.line) then return true end
-  for _, step in ipairs(scenario.steps or {}) do if line == step.line then return true end end
-  for _, step in ipairs(background and background.steps or {}) do if line == step.line then return true end end
-  for _, step in ipairs(scenario.rule and scenario.rule.background and scenario.rule.background.steps or {}) do if line == step.line then return true end end
-  return false
+  if file and file ~= norm_path then return false end
+  return matches_line(feature, scenario, line)
 end
 
 local function selected_by_name(scenario, patterns)
@@ -157,6 +174,11 @@ local function failure_message(err)
   return tostring(err)
 end
 
+local function append_error(existing, message)
+  if not existing or existing == "" then return message end
+  return existing .. "\n" .. message
+end
+
 local function run_hooks(hooks, tags, world, ...)
   for _, hook in ipairs(hooks or {}) do
     if tag_match(hook.tag_expr, tags) then
@@ -167,8 +189,22 @@ local function run_hooks(hooks, tags, world, ...)
   return true
 end
 
+local function run_teardown_hooks(hooks, tags, world, ...)
+  local errors = {}
+  for i = #(hooks or {}), 1, -1 do
+    local hook = hooks[i]
+    if tag_match(hook.tag_expr, tags) then
+      local ok, err = pcall(hook.fn, world, ...)
+      if not ok then errors[#errors + 1] = failure_message(err) end
+    end
+  end
+  if #errors > 0 then return false, table.concat(errors, "\n") end
+  return true
+end
+
 local function run_suite_hooks(hooks, report)
-  for _, hook in ipairs(hooks or {}) do
+  for i = #(hooks or {}), 1, -1 do
+    local hook = hooks[i]
     local ok, err = pcall(hook.fn)
     if not ok then
       local message = failure_message(err)
@@ -220,35 +256,30 @@ local function run_scenario(feature, scenario, opts, report, skip_execution)
         elseif dsl.is_pending(err) then record.status, record.error = "pending", err.message; failed, result.status = true, "pending"
         else record.status, record.error = "failed", failure_message(err); failed, result.status = true, "failed" end
       end
-      local after_step_ok, after_step_err = run_hooks(reg.after_step, scenario.tags, world, step, record)
+      local after_step_ok, after_step_err = run_teardown_hooks(reg.after_step, scenario.tags, world, step, record)
       if not after_step_ok then
-        record.error = failure_message(after_step_err)
-        if record.status == "passed" then record.status = "failed" end
+        record.error = append_error(record.error, after_step_err)
+        if record.status ~= "failed" then record.status = "failed" end
         failed, result.status = true, "failed"
       end
     end
     record.duration = os.clock() - started
   end
+  if feature.background then for _, step in ipairs(feature.background.steps or {}) do execute(step, "background") end end
+  if scenario.rule and scenario.rule.background then for _, step in ipairs(scenario.rule.background.steps or {}) do execute(step, "rule_background") end end
+  for _, step in ipairs(scenario.steps or {}) do execute(step, "scenario") end
   if skip_execution then
     result.status = "skipped"
   elseif opts.dry_run then
-    -- Resolve every step independently; hooks and step bodies never run.
-  elseif before_ok then
-    if feature.background then for _, step in ipairs(feature.background.steps or {}) do execute(step, "background") end end
-    if scenario.rule and scenario.rule.background then for _, step in ipairs(scenario.rule.background.steps or {}) do execute(step, "rule_background") end end
-    for _, step in ipairs(scenario.steps or {}) do execute(step, "scenario") end
-  end
-  if opts.dry_run then
-    if feature.background then for _, step in ipairs(feature.background.steps or {}) do execute(step, "background") end end
-    if scenario.rule and scenario.rule.background then for _, step in ipairs(scenario.rule.background.steps or {}) do execute(step, "rule_background") end end
-    for _, step in ipairs(scenario.steps or {}) do execute(step, "scenario") end
     if has_ambiguous then result.status = "ambiguous"
     elseif has_undefined then result.status = "undefined"
     else result.status = "skipped" end
   else
-    local after_ok, after_err = true, nil
-    if not skip_execution then after_ok, after_err = run_hooks(reg.after, scenario.tags, world) end
-    if not after_ok then result.status, result.hook_error = "failed", failure_message(after_err) end
+    local after_ok, after_err = run_teardown_hooks(reg.after, scenario.tags, world)
+    if not after_ok then
+      result.status = "failed"
+      result.hook_error = append_error(result.hook_error, after_err)
+    end
   end
   result.duration = os.clock() - scenario_started
   report.scenarios[#report.scenarios + 1] = result
@@ -279,7 +310,7 @@ function runner.run(opts)
     report.features[#report.features + 1] = feature_result
     for _, scenario in ipairs(expand(feature)) do
       local tags = scenario.tags or merge_tags(feature.tags)
-      if selected_by_line(feature.path, scenario, opts.line, feature.background) and tag_match(opts.tags, tags) and selected_by_name(scenario, opts.name) then
+      if selected_by_line(feature, scenario, opts.line, opts.line_filters) and tag_match(opts.tags, tags) and selected_by_name(scenario, opts.name) then
         local before = #report.scenarios
         run_scenario(feature, scenario, opts, report, not suite_ok)
         feature_result.scenarios[#feature_result.scenarios + 1] = report.scenarios[before + 1]

@@ -126,8 +126,9 @@ end
 local function report_failed(report, strict)
   if report and (report.success == false or #(report.errors or {}) > 0) then return true end
   local counts = report and report.counts or {}
-  if (counts.failed or 0) > 0 or (counts.ambiguous or 0) > 0 then return true end
-  if strict and ((counts.undefined or 0) > 0 or (counts.pending or 0) > 0) then return true end
+  local scenario_counts = counts.scenarios or counts
+  if (scenario_counts.failed or 0) > 0 or (scenario_counts.ambiguous or 0) > 0 then return true end
+  if strict and ((scenario_counts.undefined or 0) > 0 or (scenario_counts.pending or 0) > 0) then return true end
   for _, feature in ipairs(report and report.features or {}) do
     for _, scenario in ipairs(feature.scenarios or {}) do
       local status = scenario.status or scenario.result
@@ -182,12 +183,22 @@ function cli.main(args)
     features[#features + 1] = feature
   end
 
-  local line_filter
+  local line_filters, unfiltered, has_line_filters = {}, {}, false
   for _, path in ipairs(opts.paths) do
     local file, line = split_line(path)
-    if line then line_filter = {path = file, line = line}; break end
+    local norm = file:gsub("\\", "/")
+    if line then
+      if not unfiltered[norm] then
+        line_filters[norm] = line_filters[norm] or {}
+        line_filters[norm][#line_filters[norm] + 1] = line
+        has_line_filters = true
+      end
+    else
+      unfiltered[norm] = true
+      line_filters[norm] = nil
+    end
   end
-  local ok, report = pcall(runner.run, {features=features, tags=opts.tags, line=line_filter, strict=opts.strict, dry_run=opts.dry_run, fail_fast=opts.fail_fast, name=opts.name})
+  local ok, report = pcall(runner.run, {features=features, tags=opts.tags, line_filters=has_line_filters and line_filters or nil, strict=opts.strict, dry_run=opts.dry_run, fail_fast=opts.fail_fast, name=opts.name})
   if not ok then io.stderr:write("cucumber-lua: " .. tostring(report) .. "\n"); return 1 end
   local format_options = {format=opts.format, out=opts.out, strict=opts.strict}
   if opts.color ~= nil then format_options.color = opts.color

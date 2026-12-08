@@ -43,11 +43,13 @@ end
 
 local function attributes(path)
   if lfs then return lfs.attributes(path) end
-  local command = windows and ("if exist " .. quote(path) .. " (exit 0) else (exit 1)")
+  local target = windows and tostring(path):gsub("/", "\\") or path
+  local command = windows and ("if exist " .. quote(target) .. " (exit 0) else (exit 1)")
     or ("test -e " .. quote(path))
   local a, b, c = os.execute(command)
   if not shell_status(a, b, c) then return nil end
-  local dir_command = windows and ("if exist " .. quote(fs.join(path, "*")) .. " (exit 0) else (exit 1)")
+  local dir_target = windows and (target:sub(-1) == "\\" and target or (target .. "\\")) or path
+  local dir_command = windows and ("if exist " .. quote(dir_target) .. " (exit 0) else (exit 1)")
     or ("test -d " .. quote(path))
   a, b, c = os.execute(dir_command)
   return {mode = shell_status(a, b, c) and "directory" or "file"}
@@ -79,7 +81,10 @@ function fs.list_dir(path)
       if name ~= "." and name ~= ".." then entries[#entries + 1] = name end
     end
     local a, b, c = pipe:close()
-    if not shell_status(a, b, c) then return nil, "cannot list directory: " .. tostring(path) end
+    if not shell_status(a, b, c) then
+      if windows and #entries == 0 and fs.is_dir(path) then return entries end
+      return nil, "cannot list directory: " .. tostring(path)
+    end
   end
   table.sort(entries)
   return entries
@@ -95,7 +100,7 @@ function fs.find_files(path, suffix)
       if fs.is_dir(full) then
         local ok, visit_err = visit(full)
         if not ok then return nil, visit_err end
-      elseif not suffix or name:sub(-#suffix) == suffix then
+      elseif not suffix or suffix == "" or name:sub(-#suffix) == suffix then
         result[#result + 1] = full
       end
     end

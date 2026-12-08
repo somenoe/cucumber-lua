@@ -19,15 +19,27 @@ function progress.format(report, options)
     if scenario.hook_error then details[#details + 1] = "Hook error: " .. escape(scenario.hook_error) end
   end
   output[#output + 1] = "\n"
-  for _, message in ipairs(report and report.hook_errors or {}) do details[#details + 1] = "Hook error: " .. escape(message) end
-  for _, message in ipairs(report and report.errors or {}) do details[#details + 1] = escape(message) end
+  local seen_errors = {}
+  for _, message in ipairs(report and report.hook_errors or {}) do
+    local text = escape(message)
+    seen_errors[text] = true
+    details[#details + 1] = "Hook error: " .. text
+  end
+  for _, message in ipairs(report and report.errors or {}) do
+    local text = escape(message)
+    if not seen_errors[text] then details[#details + 1] = text end
+  end
   for _, detail in ipairs(details) do output[#output + 1] = detail .. "\n" end
-  for _, state in ipairs({"failed", "ambiguous", "undefined", "pending"}) do
-    local label = state == "undefined" and "Undefined" or state == "pending" and "Pending" or "Failing"
+  local groups = {
+    {label = "Failing Scenarios:", statuses = {failed = true, ambiguous = true}},
+    {label = "Undefined Scenarios:", statuses = {undefined = true}},
+    {label = "Pending Scenarios:", statuses = {pending = true}},
+  }
+  for _, group in ipairs(groups) do
     local emitted = false
     for _, scenario in ipairs(report and report.scenarios or {}) do
-      if scenario.status == state then
-        if not emitted then output[#output + 1] = label .. " Scenarios:\n"; emitted = true end
+      if group.statuses[scenario.status] then
+        if not emitted then output[#output + 1] = group.label .. "\n"; emitted = true end
         output[#output + 1] = string.format("  %s:%s %s: %s\n", scenario.path or "", tostring(scenario.line or ""), scenario.keyword or "Scenario", scenario.name or "")
       end
     end
@@ -47,8 +59,10 @@ function progress.format(report, options)
     if snippet and not seen[snippet] then seen[snippet] = true; snippets[#snippets + 1] = snippet end
   end
   if #snippets > 0 then
-    output[#output + 1] = "\nYou can implement step definitions for undefined steps with:\n"
-    for _, snippet in ipairs(snippets) do output[#output + 1] = "  " .. snippet .. "\n" end
+    output[#output + 1] = "\nYou can implement step definitions for undefined steps with:"
+    for _, snippet in ipairs(snippets) do
+      for line in (tostring(snippet) .. "\n"):gmatch("(.-)\n") do output[#output + 1] = "\n  " .. line end
+    end
   end
   return table.concat(output)
 end

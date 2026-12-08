@@ -11,6 +11,7 @@ describe("Gherkin parser", function()
     local table_arg = feature.scenarios[1].steps[1].argument.value
     equal(table_arg[2][2], "b")
     equal(table_arg:hashes()[1].key, "a")
+    equal(table_arg:rows_hash().key, "value")
     equal(table_arg:rows_hash().a, "b")
     equal(table_arg:raw(), "| key | value |\n| a | b |")
   end)
@@ -77,6 +78,21 @@ Feature: Rule support
     equal(feature, nil)
     assert(err:match("bad%.feature:1: Rule before Feature"))
   end)
+  it("preserves DocString indentation relative to delimiter and rejects multiple Features", function()
+    local feature = assert(gherkin.parse([[Feature: DocStrings
+  Scenario: Indented
+    Given text:
+      """
+        indented
+      """not-closing
+      """
+]], "doc.feature"))
+    equal(feature.scenarios[1].steps[1].argument.value, '  indented\n"""not-closing')
+    local bad, err = gherkin.parse("Feature: First\nFeature: Second\n", "dup.feature")
+    equal(bad, nil)
+    assert(err:match("multiple Feature declarations"))
+  end)
+
   it("reports malformed structures", function()
     local feature, err = gherkin.parse("Scenario: misplaced", "bad.feature")
     equal(feature, nil)

@@ -33,22 +33,33 @@ describe("Pretty formatter", function()
     }
     report.scenarios = report.features[1].scenarios
     local skipped = {name="not implemented", keyword="Scenario", line=7, path="a.feature", status="undefined", steps={}}
+    local ambig = {name="ambiguous case", keyword="Scenario", line=8, path="a.feature", status="ambiguous", steps={}}
     report.features[1].scenarios[2] = skipped
-    report.scenarios[2] = skipped
+    report.features[1].scenarios[3] = ambig
+    report.scenarios = report.features[1].scenarios
+    report.hook_errors = {"suite failed"}
+    report.errors = {"suite failed"}
     local pretty = formatter.format(report, {color=false})
     assert(pretty:match("Rule: Rule & One"))
     assert(pretty:match("bad & <xml>"))
+    assert(pretty:match("cucumber%-lua a%.feature:2"))
+    equal(select(2, pretty:gsub("Failing Scenarios:", "")), 1)
     equal(select(2, pretty:gsub('Given%("missing"%)', "")), 1)
     local progress = formatter.format(report, {format="progress", color=false})
     assert(progress:match("%.F"))
     assert(progress:match("bad & <xml>"))
+    equal(select(2, progress:gsub("Failing Scenarios:", "")), 1)
+    equal(select(2, progress:gsub("suite failed", "")), 1)
     local encoded = assert(formatter.format(report, {format="json"}))
+    assert(encoded:match('"id":"a%-b"'))
     assert(encoded:match('"keyword":"Feature"'))
     assert(encoded:find(string.char(92) .. string.char(34), 1, true))
     assert(encoded:match('"duration":1000000'))
     assert(encoded:find([["value":"hello\nworld"]], 1, true))
     assert(encoded:match('"location":"steps.lua:8"'))
     assert(encoded:match('"rows":%[%{"cells":%["key","value"%]'))
+    local empty_hook_json = assert(formatter.format({features={}, hook_errors={"boom"}}, {format="json"}))
+    assert(empty_hook_json:match('"error_message":"boom"'))
     local xml = formatter.format(report, {format="junit"})
     assert(xml:match("<testsuites"))
     assert(xml:match("A &amp; &quot;B"))
