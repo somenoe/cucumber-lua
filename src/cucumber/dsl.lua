@@ -1,6 +1,6 @@
 local dsl = {}
 
-local registry = {steps = {}, before = {}, after = {}}
+local registry = {steps = {}, before = {}, after = {}, before_all = {}, after_all = {}, before_step = {}, after_step = {}}
 local unpack_values = unpack or table.unpack
 local pending_marker = {}
 
@@ -35,6 +35,19 @@ end
 dsl.Before = function(tag_expr, fn) register_hook(registry.before, tag_expr, fn) end
 dsl.After = function(tag_expr, fn) register_hook(registry.after, tag_expr, fn) end
 
+dsl.BeforeAll = function(fn)
+  assert(type(fn) == "function", "BeforeAll hook must be a function")
+  registry.before_all[#registry.before_all + 1] = {fn = fn, location = source_location(3)}
+end
+
+dsl.AfterAll = function(fn)
+  assert(type(fn) == "function", "AfterAll hook must be a function")
+  registry.after_all[#registry.after_all + 1] = {fn = fn, location = source_location(3)}
+end
+
+dsl.BeforeStep = function(tag_expr, fn) register_hook(registry.before_step, tag_expr, fn) end
+dsl.AfterStep = function(tag_expr, fn) register_hook(registry.after_step, tag_expr, fn) end
+
 function dsl.Pending(message)
   error({[pending_marker] = true, message = message or "Pending"}, 0)
 end
@@ -46,14 +59,14 @@ function dsl.registry()
 end
 
 function dsl.reset()
-  registry = {steps = {}, before = {}, after = {}}
+  registry = {steps = {}, before = {}, after = {}, before_all = {}, after_all = {}, before_step = {}, after_step = {}}
   dsl._registry = registry
 end
 
 dsl._registry = registry
 
 function dsl.install_globals()
-  for _, name in ipairs({"Given", "When", "Then", "And", "But", "Before", "After", "Pending"}) do
+  for _, name in ipairs({"Given", "When", "Then", "And", "But", "Before", "After", "BeforeAll", "AfterAll", "BeforeStep", "AfterStep", "Pending"}) do
     _G[name] = dsl[name]
   end
   _G.World = {}
