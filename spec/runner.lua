@@ -1,12 +1,11 @@
-require 'lfs'
 package.path = "./src/?.lua;./spec/?.lua;" .. package.path
-
 require("dsl")
 
-for file in lfs.dir ("./spec") do
-	if ( file:endsWith("_spec.lua") ) then
-	  require( file:gsub('.lua', '') )
-	end
+local fs = require("cucumber.fs")
+local files = assert(fs.find_files("./spec", "_spec.lua"))
+for _, file in ipairs(files) do
+  local module = file:gsub("^%./spec/", ""):gsub("%.lua$", ""):gsub("/", ".")
+  require(module)
 end
 
 print ( "" )
