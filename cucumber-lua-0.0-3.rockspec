@@ -25,6 +25,10 @@ build = {
     ["cucumber.dsl"] = "src/cucumber/dsl.lua",
     ["cucumber.runner"] = "src/cucumber/runner.lua",
     ["cucumber.formatter"] = "src/cucumber/formatter.lua",
+    ["cucumber.formatters.pretty"] = "src/cucumber/formatters/pretty.lua",
+    ["cucumber.formatters.progress"] = "src/cucumber/formatters/progress.lua",
+    ["cucumber.formatters.json"] = "src/cucumber/formatters/json.lua",
+    ["cucumber.formatters.junit"] = "src/cucumber/formatters/junit.lua",
     ["cucumber.cli"] = "src/cucumber/cli.lua"
   },
   install = {

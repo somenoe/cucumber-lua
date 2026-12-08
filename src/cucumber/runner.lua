@@ -192,7 +192,7 @@ local function run_scenario(feature, scenario, opts, report, skip_execution)
   local function execute(step, section)
     local record = {keyword=step.keyword, text=step.text, line=step.line, section=section, argument=step.argument}
     result.steps[#result.steps + 1] = record
-    if skip_execution or (failed and not opts.dry_run) then record.status = "skipped"; return end
+    if skip_execution or (failed and not opts.dry_run) then record.status, record.duration = "skipped", 0; return end
     local started = os.clock()
     local state, match = dsl.resolve(step)
     if state == "undefined" then

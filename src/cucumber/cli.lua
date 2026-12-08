@@ -7,6 +7,11 @@ local function usage()
     "Options:",
     "  -r, --require PATH  Load Lua support/step files (repeatable)",
     "  -t, --tags EXPR     Run scenarios matching a tag expression",
+    "  -f, --format FORMAT Output: pretty, progress, json, or junit",
+    "  -o, --out FILE      Write formatter output to FILE",
+    "  -n, --name PATTERN  Run matching scenario names (repeatable)",
+    "      --dry-run       Resolve steps without running hooks or steps",
+    "      --fail-fast     Stop after the first failed scenario",
     "      --no-color      Disable ANSI colors",
     "      --strict        Fail on undefined or pending steps",
     "  -h, --help          Show this help",
@@ -14,19 +19,15 @@ local function usage()
   }, "\n")
 end
 
-local function option_value(args, index, option, inline)
-  if inline ~= nil then return inline, index end
+local function option_value(args, index, option)
   local value = args[index + 1]
-  if not value or value:sub(1, 1) == "-" then
-    return nil, index, "missing value for " .. option
-  end
+  if not value or value:sub(1, 1) == "-" then return nil, index, "missing value for " .. option end
   return value, index + 1
 end
 
 local function parse_args(args)
-  local opts = {requires = {}, paths = {}}
-  local positional = false
-  local i = 1
+  local opts = {requires = {}, paths = {}, name = {}, format = "pretty"}
+  local positional, i = false, 1
   while i <= #args do
     local value = args[i]
     if not positional and value == "--" then
@@ -35,22 +36,32 @@ local function parse_args(args)
       opts.help = true
     elseif not positional and (value == "-v" or value == "--version") then
       opts.version = true
-    elseif not positional and (value == "--no-color") then
+    elseif not positional and value == "--no-color" then
       opts.color = false
     elseif not positional and value == "--strict" then
       opts.strict = true
-    elseif not positional and (value == "-r" or value == "--require" or value == "-t" or value == "--tags") then
+    elseif not positional and value == "--dry-run" then
+      opts.dry_run = true
+    elseif not positional and value == "--fail-fast" then
+      opts.fail_fast = true
+    elseif not positional and (value == "-r" or value == "--require" or value == "-t" or value == "--tags" or value == "-f" or value == "--format" or value == "-o" or value == "--out" or value == "-n" or value == "--name") then
       local option = value
       local arg, next_index, err = option_value(args, i, option)
       if not arg then return nil, err end
       if option == "-r" or option == "--require" then opts.requires[#opts.requires + 1] = arg
-      else opts.tags = arg end
+      elseif option == "-t" or option == "--tags" then opts.tags = arg
+      elseif option == "-f" or option == "--format" then opts.format = arg
+      elseif option == "-o" or option == "--out" then opts.out = arg
+      else opts.name[#opts.name + 1] = arg end
       i = next_index
-    elseif not positional and (value:match("^%-%-require=") or value:match("^%-%-tags=")) then
+    elseif not positional and value:match("^%-%-[^=]+=") then
       local option, arg = value:match("^(%-%-[^=]+)=(.*)$")
       if arg == "" then return nil, "missing value for " .. option end
       if option == "--require" then opts.requires[#opts.requires + 1] = arg
       elseif option == "--tags" then opts.tags = arg
+      elseif option == "--format" then opts.format = arg
+      elseif option == "--out" then opts.out = arg
+      elseif option == "--name" then opts.name[#opts.name + 1] = arg
       else return nil, "unknown option: " .. option end
     elseif not positional and value:sub(1, 1) == "-" then
       return nil, "unknown option: " .. value
@@ -113,6 +124,7 @@ local function feature_files(fs, paths)
 end
 
 local function report_failed(report, strict)
+  if report and (report.success == false or #(report.errors or {}) > 0) then return true end
   local counts = report and report.counts or {}
   if (counts.failed or 0) > 0 or (counts.ambiguous or 0) > 0 then return true end
   if strict and ((counts.undefined or 0) > 0 or (counts.pending or 0) > 0) then return true end
@@ -143,6 +155,8 @@ function cli.main(args)
   local dsl = require("cucumber.dsl")
   local runner = require("cucumber.runner")
   local formatter = require("cucumber.formatter")
+  local selected, format_error = formatter.get(opts.format)
+  if not selected then io.stderr:write("cucumber-lua: " .. format_error .. "\n"); return 1 end
 
   local requires = opts.requires
   local defaults = #requires == 0
@@ -173,9 +187,13 @@ function cli.main(args)
     local file, line = split_line(path)
     if line then line_filter = {path = file, line = line}; break end
   end
-  local ok, report = pcall(runner.run, {features = features, tags = opts.tags, line = line_filter, strict = opts.strict})
+  local ok, report = pcall(runner.run, {features=features, tags=opts.tags, line=line_filter, strict=opts.strict, dry_run=opts.dry_run, fail_fast=opts.fail_fast, name=opts.name})
   if not ok then io.stderr:write("cucumber-lua: " .. tostring(report) .. "\n"); return 1 end
-  formatter.print(report, {color = opts.color ~= false})
+  local format_options = {format=opts.format, out=opts.out, strict=opts.strict}
+  if opts.color ~= nil then format_options.color = opts.color
+  elseif not opts.out then format_options.color = true end
+  local output, output_error = formatter.print(report, format_options)
+  if not output then io.stderr:write("cucumber-lua: " .. tostring(output_error) .. "\n"); return 1 end
   return report_failed(report, opts.strict) and 1 or 0
 end
 
