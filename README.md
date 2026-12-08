@@ -1,108 +1,80 @@
 # Cucumber-Lua
-[![Build Status](https://travis-ci.org/cucumber/cucumber-lua.svg?branch=master)](https://travis-ci.org/cucumber/cucumber-lua)
 
-A [wire protocol](https://github.com/cucumber/cucumber-ruby-wire) server for [cucumber-ruby](http://github.com/cucumber/cucumber-ruby) that executes steps defined in [Lua](http://www.lua.org/)
+A standalone Lua command-line runner for Gherkin `.feature` files and Lua step definitions. No Ruby runtime or wire protocol server is required.
 
-#### Installation
+## Installation
 
-1. Install Lua (5.1–5.4 or LuaJIT) and LuaRocks
+Requires Lua 5.1–5.4 or LuaJIT. Install with LuaRocks:
 
-2. Install cucumber-lua using luarocks:
-
-```
-luarocks build https://raw.githubusercontent.com/cucumber/cucumber-lua/main/cucumber-lua-0.0-3.rockspec
+```sh
+luarocks build cucumber-lua-0.0-3.rockspec
 ```
 
-3. Install [Ruby]([url](https://www.ruby-lang.org/en/documentation/installation/)), [cucumber-ruby]([url](http://github.com/cucumber/cucumber-ruby)) and the [wire protocol gem]([url](https://github.com/cucumber/cucumber-ruby-wire)).
+`luafilesystem` is optional and improves filesystem discovery; the runner has a shell-based fallback when it is unavailable.
 
-Create a `Gemfile`
+## Usage
 
-```
-source 'https://rubygems.org'
+Run the `features` directory (the default):
 
-gem "cucumber"
-gem "cucumber-wire"
-```
-
-Then ask [Bundler]([url](https://bundler.io/)) to install the gems:
-
-    bundle install
-    
-Add a file to load the wire protocol plugin:
-
-    echo "require 'cucumber/wire'" > features/support/wire.rb
-
-5. Add a .wire file telling cucumber that Lua is listening:
-
-###### /features/step_definitions/cucumber-lua.wire
-
-```
-host: 127.0.0.1
-port: 9666
-```
-
-#### Usage
-
-Run the cucumber-lua server:
-
-```
+```sh
 cucumber-lua
 ```
 
-Then run cucumber in another terminal:
+Run selected files or directories:
 
+```sh
+cucumber-lua features examples/calculator/features/addition.feature
 ```
-bundle exec cucumber
+
+Options:
+
+* `-r, --require PATH` — load Lua files under a support or step-definition directory; repeatable.
+* `-t, --tags EXPR` — filter scenarios using `@tag`, `not`, `and`, `or`, and parentheses.
+* `--no-color` — disable ANSI colors.
+* `--strict` — return exit status 1 for undefined or pending steps.
+* `-h, --help` — show usage.
+* `-v, --version` — show version.
+
+Feature paths may include `:LINE` to select a scenario or outline example row:
+
+```sh
+cucumber-lua features/calculator.feature:12
 ```
 
-#### Lua Step Definitions
+## Gherkin support
 
-cucumber-lua expects you to define a single file for step definitions (features/step_definitions/steps.lua). If you need anything more than a single file, use lua modules and require them from your main steps file (that means we don't need luafilesystem).
+The parser supports `Feature`, `Background`, `Scenario`/`Example`, `Scenario Outline`/`Scenario Template`, `Examples`/`Scenarios`, tags, comments, `Given`/`When`/`Then`/`And`/`But`/`*`, DocStrings, and DataTables. Outline placeholders are expanded from each Examples row. DataTables provide `:raw()`, `:rows()`, `:hashes()`, and `:rows_hash()` and are also indexable by row and column.
 
-Create your step definitions using the following global keywords:
+## Lua step definitions
 
-* `Before(fn)` - called before each scenario
-* `After(fn)` - called after each scenario
-* `Given(step, fn)` - define a step where a pre-condition/state is declared
-* `When(step, fn)` - define a step where user action or behaviour is performed
-* `Then(step, fn)` - define a step where the outcome is observed
-* `Pending(message)` - indicate a step as pending implementation
+By default, `features/support` files load before `features/step_definitions` files. Register steps with Lua patterns; captures are passed as arguments. A DocString or DataTable is passed as the final argument:
 
-Note: If a `Before` or `After` function fails the whole scenario is reported as failed.
-
-###### /features/step_definitions/steps.lua
-
-```Lua
-Calculator = require("calculator")
+```lua
+local Calculator = require("calculator")
 
 Before(function()
-    Calculator:Reset()
+  Calculator:Reset()
 end)
 
-After(function()
-    print("I am called after each scenario")
+Given("I have entered (%d+) into the calculator", function(number)
+  Calculator:Enter(number)
 end)
 
-Given("I have entered (%d+) into the calculator", function (number)
-    Calculator:Enter(number)
+When("I press add", function()
+  Calculator:Add()
 end)
 
-When("I press add", function ()
-    Calculator:Add()
-end)
-
-Then("the result should be (%d+) on the screen", function (number)
-    assert(Calculator.result == tonumber(number),
-           "Expected " .. number .. ", was " .. Calculator.result)
-end)
-
-Then("Something not yet implemented", function ()
-    Pending("It's not ready yet")
+Then("the result should be (%d+) on the screen", function(number)
+  assert(Calculator.result == tonumber(number))
 end)
 ```
 
-#### Running the Cucumber-Lua specs
+`Given`, `When`, `Then`, `And`, and `But` register definitions. `Before([tag_expression,] fn)` and `After([tag_expression,] fn)` register scenario hooks. `World` is a fresh table for each scenario; call `Pending(message)` to report an unfinished step.
 
-```
+## Running checks and examples
+
+```sh
 lua spec/runner.lua
+lua bin/cucumber-lua
+make example
 ```

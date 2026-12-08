@@ -1,13 +1,13 @@
-spec :
+spec:
 	lua spec/runner.lua
 
-cuke :
-	luarocks install cucumber-lua-0.0-3.rockspec
-	bundle exec cucumber
+cuke features:
+	lua bin/cucumber-lua
 
-install :
+example:
+	lua -e 'package.path = "examples/calculator/?.lua;" .. package.path' bin/cucumber-lua -r examples/calculator/features/step_definitions examples/calculator/features/addition.feature
+
+install:
 	luarocks install luafilesystem
-	luarocks install luasocket
-	luarocks install dkjson
 
-.PHONY: spec install
+.PHONY: spec cuke features example install
