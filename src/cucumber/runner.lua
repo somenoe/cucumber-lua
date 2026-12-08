@@ -94,21 +94,31 @@ local function substitute_step(step, values)
   return out
 end
 
-local function expand(feature)
+local function expand_scenarios(feature, scenarios, rule)
   local out = {}
-  for _, scenario in ipairs(feature.scenarios or {}) do
+  for _, scenario in ipairs(scenarios or {}) do
     if scenario.type == "scenario_outline" then
       for _, examples in ipairs(scenario.examples or {}) do
         for _, row in ipairs(examples.data or {}) do
           local steps = {}; for i, step in ipairs(scenario.steps or {}) do steps[i] = substitute_step(step, row.values or {}) end
-          out[#out + 1] = {type="scenario", keyword=scenario.keyword, name=substitute(scenario.name, row.values or {}), line=row.line, outline_line=scenario.line, tags=merge_tags(feature.tags, scenario.tags, examples.tags), steps=steps, examples=examples}
+          out[#out + 1] = {type="scenario", keyword=scenario.keyword, name=substitute(scenario.name, row.values or {}), line=row.line, outline_line=scenario.line, tags=merge_tags(feature.tags, rule and rule.tags, scenario.tags, examples.tags), steps=steps, examples=examples, rule=rule}
         end
       end
     else
       local clone = {}; for k,v in pairs(scenario) do clone[k]=v end
-      clone.tags = merge_tags(feature.tags, scenario.tags)
+      clone.tags = merge_tags(feature.tags, rule and rule.tags, scenario.tags)
+      clone.rule = rule
       out[#out + 1] = clone
     end
+  end
+  return out
+end
+
+local function expand(feature)
+  local out = expand_scenarios(feature, feature.scenarios)
+  for _, rule in ipairs(feature.rules or {}) do
+    local scenarios = expand_scenarios(feature, rule.scenarios, rule)
+    for _, scenario in ipairs(scenarios) do out[#out + 1] = scenario end
   end
   return out
 end
@@ -126,9 +136,19 @@ local function selected_by_line(path, scenario, filter, background)
   end
   if not line then return true end
   if file and file ~= path then return false end
-  if line == scenario.line or line == scenario.outline_line or line == (scenario.examples and scenario.examples.line) then return true end
+  if line == scenario.line or line == scenario.outline_line or line == (scenario.examples and scenario.examples.line) or line == (scenario.rule and scenario.rule.line) then return true end
   for _, step in ipairs(scenario.steps or {}) do if line == step.line then return true end end
   for _, step in ipairs(background and background.steps or {}) do if line == step.line then return true end end
+  for _, step in ipairs(scenario.rule and scenario.rule.background and scenario.rule.background.steps or {}) do if line == step.line then return true end end
+  return false
+end
+
+local function selected_by_name(scenario, patterns)
+  if not patterns or (type(patterns) == "table" and #patterns == 0) then return true end
+  if type(patterns) ~= "table" then patterns = {patterns} end
+  for _, pattern in ipairs(patterns) do
+    if string.find(scenario.name or "", pattern) then return true end
+  end
   return false
 end
 
@@ -137,79 +157,148 @@ local function failure_message(err)
   return tostring(err)
 end
 
-local function run_hooks(hooks, tags, world)
-  for _, hook in ipairs(hooks) do
+local function run_hooks(hooks, tags, world, ...)
+  for _, hook in ipairs(hooks or {}) do
     if tag_match(hook.tag_expr, tags) then
-      local ok, err = pcall(hook.fn, world)
+      local ok, err = pcall(hook.fn, world, ...)
       if not ok then return false, err end
     end
   end
   return true
 end
 
-local function run_scenario(feature, scenario, opts, report)
-  local result = {name=scenario.name, keyword=scenario.keyword, line=scenario.line, tags=copy_tags(scenario.tags), steps={}, status="passed", path=feature.path}
+local function run_suite_hooks(hooks, report)
+  for _, hook in ipairs(hooks or {}) do
+    local ok, err = pcall(hook.fn)
+    if not ok then
+      local message = failure_message(err)
+      report.hook_errors[#report.hook_errors + 1] = message
+      report.errors[#report.errors + 1] = message
+    end
+  end
+end
+
+local function run_scenario(feature, scenario, opts, report, skip_execution)
+  local result = {name=scenario.name, keyword=scenario.keyword, line=scenario.line, tags=copy_tags(scenario.tags), steps={}, status="passed", path=feature.path, rule=scenario.rule, duration=0}
+  local scenario_started = os.clock()
   local world = {}
   _G.World = world
   local reg = dsl.registry()
-  local before_ok, before_err = run_hooks(reg.before, scenario.tags, world)
-  local failed = false
+  local before_ok, before_err = true, nil
+  if not opts.dry_run and not skip_execution then before_ok, before_err = run_hooks(reg.before, scenario.tags, world) end
+  local failed = skip_execution or not before_ok
+  local has_undefined, has_ambiguous = false, false
+  if not before_ok then result.status, result.hook_error = "failed", failure_message(before_err) end
   local function execute(step, section)
     local record = {keyword=step.keyword, text=step.text, line=step.line, section=section, argument=step.argument}
     result.steps[#result.steps + 1] = record
-    if failed then record.status = "skipped"; return end
+    if skip_execution or (failed and not opts.dry_run) then record.status = "skipped"; return end
+    local started = os.clock()
     local state, match = dsl.resolve(step)
     if state == "undefined" then
       record.status, record.snippet = "undefined", dsl.snippet(step)
       report.snippets[#report.snippets + 1] = record.snippet
-      failed, result.status = true, "undefined"
-      return
+      has_undefined = true
+      if not opts.dry_run then failed, result.status = true, "undefined" end
     elseif state == "ambiguous" then
       local names = {}; for _, item in ipairs(match) do names[#names + 1] = item.definition.location and (item.definition.location.file .. ":" .. tostring(item.definition.location.line)) or item.definition.pattern end
       record.status, record.error = "ambiguous", "Ambiguous step definition: " .. table.concat(names, ", ")
-      failed, result.status = true, "ambiguous"
-      return
+      has_ambiguous = true
+      if not opts.dry_run then failed, result.status = true, "ambiguous" end
+    elseif opts.dry_run then
+      record.status = "skipped"
+    else
+      record.match_location = match.definition.location
+      local before_step_ok, before_step_err = run_hooks(reg.before_step, scenario.tags, world, step)
+      if not before_step_ok then
+        record.status, record.error = "failed", failure_message(before_step_err)
+        failed, result.status = true, "failed"
+      else
+        local argument = step.argument and step.argument.value
+        local ok, err = pcall(dsl.invoke, match, argument)
+        if ok then record.status = "passed"
+        elseif dsl.is_pending(err) then record.status, record.error = "pending", err.message; failed, result.status = true, "pending"
+        else record.status, record.error = "failed", failure_message(err); failed, result.status = true, "failed" end
+      end
+      local after_step_ok, after_step_err = run_hooks(reg.after_step, scenario.tags, world, step, record)
+      if not after_step_ok then
+        record.error = failure_message(after_step_err)
+        if record.status == "passed" then record.status = "failed" end
+        failed, result.status = true, "failed"
+      end
     end
-    local argument = step.argument and step.argument.value
-    local ok, err = pcall(dsl.invoke, match, argument)
-    if ok then record.status = "passed"
-    elseif dsl.is_pending(err) then record.status, record.error = "pending", err.message; failed, result.status = true, "pending"
-    else record.status, record.error = "failed", failure_message(err); failed, result.status = true, "failed" end
+    record.duration = os.clock() - started
   end
-  if not before_ok then
-    result.status, result.hook_error, failed = "failed", failure_message(before_err), true
-  else
+  if skip_execution then
+    result.status = "skipped"
+  elseif opts.dry_run then
+    -- Resolve every step independently; hooks and step bodies never run.
+  elseif before_ok then
     if feature.background then for _, step in ipairs(feature.background.steps or {}) do execute(step, "background") end end
+    if scenario.rule and scenario.rule.background then for _, step in ipairs(scenario.rule.background.steps or {}) do execute(step, "rule_background") end end
     for _, step in ipairs(scenario.steps or {}) do execute(step, "scenario") end
   end
-  local after_ok, after_err = run_hooks(reg.after, scenario.tags, world)
-  if not after_ok then result.status, result.hook_error = "failed", failure_message(after_err) end
+  if opts.dry_run then
+    if feature.background then for _, step in ipairs(feature.background.steps or {}) do execute(step, "background") end end
+    if scenario.rule and scenario.rule.background then for _, step in ipairs(scenario.rule.background.steps or {}) do execute(step, "rule_background") end end
+    for _, step in ipairs(scenario.steps or {}) do execute(step, "scenario") end
+    if has_ambiguous then result.status = "ambiguous"
+    elseif has_undefined then result.status = "undefined"
+    else result.status = "skipped" end
+  else
+    local after_ok, after_err = true, nil
+    if not skip_execution then after_ok, after_err = run_hooks(reg.after, scenario.tags, world) end
+    if not after_ok then result.status, result.hook_error = "failed", failure_message(after_err) end
+  end
+  result.duration = os.clock() - scenario_started
   report.scenarios[#report.scenarios + 1] = result
 end
 
 function runner.run(opts)
   opts = opts or {}
-  local report = {features={}, scenarios={}, counts={scenarios={passed=0,failed=0,pending=0,undefined=0,ambiguous=0,skipped=0},steps={passed=0,failed=0,pending=0,undefined=0,ambiguous=0,skipped=0}}, snippets={}}
+  local report = {features={}, scenarios={}, counts={scenarios={passed=0,failed=0,pending=0,undefined=0,ambiguous=0,skipped=0},steps={passed=0,failed=0,pending=0,undefined=0,ambiguous=0,skipped=0}}, snippets={}, errors={}, hook_errors={}}
   local started = os.clock()
-  for _, feature in ipairs(opts.features or {}) do
-    local feature_result = {name=feature.name, description=feature.description, path=feature.path, line=feature.line, scenarios={}}
-    report.features[#report.features + 1] = feature_result
-    for _, scenario in ipairs(expand(feature)) do
-      local tags = scenario.tags or merge_tags(feature.tags)
-      if selected_by_line(feature.path, scenario, opts.line, feature.background) and tag_match(opts.tags, tags) then
-        local before = #report.scenarios
-        run_scenario(feature, scenario, opts, report)
-        feature_result.scenarios[#feature_result.scenarios + 1] = report.scenarios[before + 1]
+  local reg = dsl.registry()
+  local suite_ok = true
+  if not opts.dry_run then
+    for _, hook in ipairs(reg.before_all or {}) do
+      local ok, err = pcall(hook.fn)
+      if not ok then
+        suite_ok = false
+        local message = failure_message(err)
+        report.hook_errors[#report.hook_errors + 1] = message
+        report.errors[#report.errors + 1] = message
+        break
       end
     end
   end
+  local stop = false
+  for _, feature in ipairs(opts.features or {}) do
+    if stop then break end
+    local feature_result = {name=feature.name, description=feature.description, path=feature.path, line=feature.line, tags=copy_tags(feature.tags), scenarios={}}
+    report.features[#report.features + 1] = feature_result
+    for _, scenario in ipairs(expand(feature)) do
+      local tags = scenario.tags or merge_tags(feature.tags)
+      if selected_by_line(feature.path, scenario, opts.line, feature.background) and tag_match(opts.tags, tags) and selected_by_name(scenario, opts.name) then
+        local before = #report.scenarios
+        run_scenario(feature, scenario, opts, report, not suite_ok)
+        feature_result.scenarios[#feature_result.scenarios + 1] = report.scenarios[before + 1]
+        local status = report.scenarios[before + 1].status
+        if opts.fail_fast and (status == "failed" or status == "ambiguous" or (opts.strict and (status == "undefined" or status == "pending"))) then
+          stop = true
+          break
+        end
+      end
+    end
+  end
+  if not opts.dry_run then run_suite_hooks(reg.after_all, report) end
   for _, scenario in ipairs(report.scenarios) do
     local key = scenario.status
     report.counts.scenarios[key] = (report.counts.scenarios[key] or 0) + 1
     for _, step in ipairs(scenario.steps) do report.counts.steps[step.status] = (report.counts.steps[step.status] or 0) + 1 end
   end
   report.duration = os.clock() - started
-  report.success = report.counts.scenarios.failed == 0 and report.counts.scenarios.ambiguous == 0 and (not opts.strict or (report.counts.scenarios.undefined == 0 and report.counts.scenarios.pending == 0))
+  report.success = #report.errors == 0 and report.counts.scenarios.failed == 0 and report.counts.scenarios.ambiguous == 0 and (not opts.strict or (report.counts.scenarios.undefined == 0 and report.counts.scenarios.pending == 0))
   return report
 end
 

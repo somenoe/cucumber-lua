@@ -80,4 +80,79 @@ Feature: Expand
     equal(failed.scenarios[1].status, "failed")
     equal(after, 1)
   end)
+  it("expands rules, inherits tags, runs rule backgrounds, and filters by rule lines and names", function()
+    prepare()
+    local seen = {}
+    Given("feature setup", function() seen[#seen + 1] = "feature" end)
+    Given("rule setup", function() seen[#seen + 1] = "rule" end)
+    Then("visible", function() seen[#seen + 1] = "scenario" end)
+    local feature = assert(gherkin.parse([[@feature
+Feature: Rules
+  Background:
+    Given feature setup
+  @rule
+  Rule: Secure
+    Background:
+      Given rule setup
+    @scenario
+    Scenario: visible item
+      Then visible
+    Scenario: hidden item
+      Then visible
+]], "rules.feature"))
+    local report = runner.run({features = {feature}, tags = "@feature and @rule and @scenario", line = {path = "rules.feature", line = 6}, name = "visible"})
+    equal(#report.scenarios, 1)
+    equal(report.scenarios[1].rule.name, "Secure")
+    equal(table.concat(report.scenarios[1].tags, ","), "@feature,@rule,@scenario")
+    equal(table.concat(seen, ","), "feature,rule,scenario")
+    equal(report.scenarios[1].steps[1].section, "background")
+    equal(report.scenarios[1].steps[2].section, "rule_background")
+    local named = runner.run({features = {feature}, name = {"hidden", "visible item"}})
+    equal(#named.scenarios, 2)
+  end)
+
+  it("runs suite and step hooks, cleans up failures, dry-runs all steps, and stops on failure", function()
+    prepare()
+    local order, body_count = {}, 0
+    BeforeAll(function() order[#order + 1] = "before-all" end)
+    AfterAll(function() order[#order + 1] = "after-all" end)
+    BeforeStep(function(world, step) order[#order + 1] = "before:" .. step.text end)
+    AfterStep(function(world, step, result) order[#order + 1] = "after:" .. result.status end)
+    Given("fail", function() body_count = body_count + 1; error("broken") end)
+    Given("pass", function() body_count = body_count + 1 end)
+    local feature = assert(gherkin.parse("Feature: Hooks\nScenario: First\n Given fail\nScenario: Second\n Given pass\n", "hooks.feature"))
+    local report = runner.run({features = {feature}, fail_fast = true})
+    equal(#report.scenarios, 1)
+    equal(table.concat(order, ","), "before-all,before:fail,after:failed,after-all")
+    equal(body_count, 1)
+    equal(report.scenarios[1].steps[1].match_location ~= nil, true)
+    equal(report.scenarios[1].duration >= 0, true)
+
+    prepare()
+    local body, hooks = 0, 0
+    BeforeAll(function() hooks = hooks + 1 end)
+    Before(function() hooks = hooks + 1 end)
+    AfterAll(function() hooks = hooks + 1 end)
+    Given("known", function() body = body + 1 end)
+    local dry = assert(gherkin.parse("Feature: Dry\nScenario: Checks all\n Given known\n And missing one\n And missing two\n", "dry.feature"))
+    local dry_report = runner.run({features = {dry}, dry_run = true, strict = true})
+    equal(body, 0)
+    equal(hooks, 0)
+    equal(dry_report.counts.steps.skipped, 1)
+    equal(dry_report.counts.steps.undefined, 2)
+    equal(dry_report.counts.scenarios.undefined, 1)
+    equal(#dry_report.snippets, 2)
+
+    prepare()
+    local cleanup, executed = 0, 0
+    BeforeAll(function() error("setup failure") end)
+    AfterAll(function() cleanup = cleanup + 1 end)
+    Given("never", function() executed = executed + 1 end)
+    local aborted = runner.run({features = {assert(gherkin.parse("Feature: Abort\nScenario: Not run\n Given never\n"))}})
+    equal(aborted.success, false)
+    equal(#aborted.errors, 1)
+    equal(aborted.scenarios[1].status, "skipped")
+    equal(executed, 0)
+    equal(cleanup, 1)
+  end)
 end)
