@@ -1,4 +1,4 @@
-package = "Cucumber-Lua"
+package = "cucumber-lua"
 version = "0.0-3"
 source = {
   url = "git+https://github.com/cucumber/cucumber-lua.git"
@@ -21,7 +21,10 @@ build = {
   modules = {
     cucumber = "src/cucumber.lua",
     ["cucumber.fs"] = "src/cucumber/fs.lua",
+    ["cucumber.i18n"] = "src/cucumber/i18n.lua",
     ["cucumber.gherkin"] = "src/cucumber/gherkin.lua",
+    ["cucumber.tag_expression"] = "src/cucumber/tag_expression.lua",
+    ["cucumber.expression"] = "src/cucumber/expression.lua",
     ["cucumber.dsl"] = "src/cucumber/dsl.lua",
     ["cucumber.runner"] = "src/cucumber/runner.lua",
     ["cucumber.formatter"] = "src/cucumber/formatter.lua",
@@ -29,6 +32,8 @@ build = {
     ["cucumber.formatters.progress"] = "src/cucumber/formatters/progress.lua",
     ["cucumber.formatters.json"] = "src/cucumber/formatters/json.lua",
     ["cucumber.formatters.junit"] = "src/cucumber/formatters/junit.lua",
+    ["cucumber.formatters.rerun"] = "src/cucumber/formatters/rerun.lua",
+    ["cucumber.formatters.summary"] = "src/cucumber/formatters/summary.lua",
     ["cucumber.cli"] = "src/cucumber/cli.lua"
   },
   install = {

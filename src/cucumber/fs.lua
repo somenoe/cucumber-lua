@@ -20,6 +20,13 @@ local function shell_status(a, b, c)
   return a == true
 end
 
+function fs.normalize(path)
+  if not path then return nil end
+  local normalized = tostring(path):gsub("\\", "/")
+  normalized = normalized:gsub("^%./", "")
+  return normalized
+end
+
 function fs.join(...)
   local parts = {...}
   local out = ""
@@ -74,7 +81,10 @@ function fs.list_dir(path)
       if name ~= "." and name ~= ".." then entries[#entries + 1] = name end
     end
   else
-    local command = windows and ("dir /b /a " .. quote(path) .. " 2>NUL") or ("ls -A " .. quote(path) .. " 2>/dev/null")
+    local target = windows and tostring(path):gsub("/", "\\") or path
+    local command = windows
+      and ("dir /b /a " .. quote(target) .. " 2>NUL")
+      or ("ls -A " .. quote(path) .. " 2>/dev/null")
     local pipe, err = io.popen(command, "r")
     if not pipe then return nil, err end
     for name in pipe:lines() do
@@ -115,8 +125,10 @@ end
 function fs.read_file(path)
   local file, err = io.open(path, "rb")
   if not file then return nil, err end
-  local contents = file:read("*a")
+  local contents, read_err = file:read("*a")
   file:close()
+  if not contents then return nil, read_err or ("cannot read file: " .. tostring(path)) end
+  contents = contents:gsub("^\239\187\191", "")
   return (contents:gsub("\r\n", "\n"))
 end
 

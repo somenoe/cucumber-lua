@@ -1,4 +1,4 @@
-Calculator = require("calculator")
+local Calculator = require("calculator")
 
 Before(function()
   Calculator:Reset()

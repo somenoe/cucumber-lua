@@ -1,53 +1,85 @@
 local cli = require("cucumber.cli")
 
 describe("Command-line options", function()
-  it("parses repeatable require paths, tags, color, and strict flags", function()
-    local opts = assert(cli.parse_args({"--require", "features/support", "-r", "extra", "--tags", "@smoke and not @slow", "--no-color", "--strict", "sample.feature:8"}))
+  it("parses repeatable require paths, tags, color, order, retry, and strict flags", function()
+    local opts = assert(cli.parse_args({
+      "--require", "features/support", "-r", "extra",
+      "--tags", "@smoke and not @slow",
+      "--order", "random:123",
+      "--retry", "2",
+      "--no-color", "--strict",
+      "sample.feature:8:14",
+    }))
     equal(#opts.requires, 2)
     equal(opts.requires[1], "features/support")
     equal(opts.tags, "@smoke and not @slow")
+    equal(opts.order, "random:123")
+    equal(opts.retry, 2)
     equal(opts.color, false)
     equal(opts.strict, true)
-    equal(opts.paths[1], "sample.feature:8")
+    equal(opts.paths[1], "sample.feature:8:14")
   end)
 
-  it("handles help, version, and missing option values", function()
+  it("handles help, version, and missing/invalid option values", function()
     equal(cli.parse_args({"--help"}).help, true)
     equal(cli.parse_args({"--version"}).version, true)
     local opts, err = cli.parse_args({"--tags"})
     equal(opts, nil)
     assert(err:match("missing value"))
+
+    local bad_retry, rerr = cli.parse_args({"--retry", "-1"})
+    equal(bad_retry, nil)
+    assert(rerr:match("missing value") or rerr:match("invalid retry"))
   end)
-  it("parses format, output, dry-run, fail-fast, and repeatable name options", function()
-    local opts = assert(cli.parse_args({"-f", "progress", "--format=json", "-o", "first.out", "--out=last.out", "-n", "one", "--name=two", "--dry-run", "--fail-fast"}))
-    equal(opts.format, "json")
-    equal(opts.out, "last.out")
-    equal(opts.name[1], "one")
+
+  it("parses multiple formatters, format:out syntax, dry-run, fail-fast, and repeatable name options", function()
+    local opts = assert(cli.parse_args({
+      "-f", "progress", "--format=json:report.json",
+      "-n", "^-dash", "--name=two",
+      "--dry-run", "--fail-fast",
+    }))
+    equal(#opts.formats, 2)
+    equal(opts.formats[1].format, "progress")
+    equal(opts.formats[2].format, "json")
+    equal(opts.formats[2].out, "report.json")
+    equal(opts.name[1], "^-dash")
     equal(opts.name[2], "two")
     equal(opts.dry_run, true)
     equal(opts.fail_fast, true)
+
     local invalid, err = cli.parse_args({"--format="})
     equal(invalid, nil)
     assert(err:match("missing value"))
   end)
 
-  it("writes JSON and JUnit through the CLI, supports multi-path line filters, and rejects unknown formatters", function()
+  it("writes JSON, JUnit, and rerun through the CLI and supports multi-line selectors and @argfiles", function()
     local fs = require("cucumber.fs")
     local base = "spec/cli-output-" .. tostring(os.time())
-    local feature, feature2, json_path, junit_path = base .. ".feature", base .. "-2.feature", base .. ".json", base .. ".xml"
+    local feature = base .. ".feature"
+    local feature2 = base .. "-2.feature"
+    local json_path = base .. ".json"
+    local junit_path = base .. ".xml"
+    local rerun_path = base .. ".rerun"
     local ok, err = pcall(function()
-      assert(fs.write_file(feature, "Feature: CLI output\nScenario: Undefined\n Then missing\nScenario: Second\n Then missing\n"))
+      local feature_body = "Feature: CLI output\nScenario: First\n Then missing\n"
+        .. "Scenario: Second\n Then missing\nScenario: Third\n Then missing\n"
+      assert(fs.write_file(feature, feature_body))
       assert(fs.write_file(feature2, "Feature: Second file\nScenario: Other\n Then missing\n"))
-      equal(cli.main({"--format", "json", "--out", json_path, feature .. ":2", feature2}), 0)
-      local filtered = assert(fs.read_file(json_path))
-      assert(filtered:match('"name":"Undefined"'))
-      assert(not filtered:match('"name":"Second"'))
-      assert(filtered:match('"name":"Other"'))
-      equal(cli.main({"--format", "json", "--out", json_path, feature}), 0)
-      local json = assert(fs.read_file(json_path))
-      assert(json:match('"keyword":"Feature"'))
-      assert(json:match('"status":"undefined"'))
-      equal(cli.main({"--strict", "--format", "json", "--out", json_path, feature}), 1)
+
+      -- Multi-line selector :2:6
+      equal(cli.main({"--format", "json:" .. json_path, feature .. ":2:6"}), 0)
+      local multi = assert(fs.read_file(json_path))
+      assert(multi:match('"name":"First"'))
+      assert(not multi:match('"name":"Second"'))
+      assert(multi:match('"name":"Third"'))
+
+      -- Rerun formatter + @argfile
+      equal(cli.main({"--strict", "--format", "rerun:" .. rerun_path, feature}), 1)
+      local rerun_txt = assert(fs.read_file(rerun_path))
+      assert(rerun_txt:match(":2:4:6"))
+      equal(cli.main({"--format", "json:" .. json_path, "@" .. rerun_path}), 0)
+
+      -- JUnit + error cases
       equal(cli.main({"--format=junit", "--out=" .. junit_path, feature}), 0)
       local xml = assert(fs.read_file(junit_path))
       assert(xml:match("<testsuites"))
@@ -59,6 +91,7 @@ describe("Command-line options", function()
     os.remove(feature2)
     os.remove(json_path)
     os.remove(junit_path)
+    os.remove(rerun_path)
     if not ok then error(err, 0) end
   end)
 end)

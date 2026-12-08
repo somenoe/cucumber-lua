@@ -1,3 +1,4 @@
+-- luacheck: globals printFailures printSummary
 package.path = "./src/?.lua;./spec/?.lua;" .. package.path
 require("dsl")
 
@@ -8,15 +9,11 @@ for _, file in ipairs(files) do
   require(module)
 end
 
-print ( "" )
-
+print("")
 printFailures()
-
-print ( "" )
-
+print("")
 local fails = printSummary()
-
-print ( "" )
+print("")
 
 if fails > 0 then
   os.exit(1)

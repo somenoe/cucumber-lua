@@ -1,6 +1,9 @@
 spec:
 	lua spec/runner.lua
 
+lint:
+	luacheck src spec bin/cucumber-lua
+
 cuke features:
 	lua bin/cucumber-lua
 
@@ -10,4 +13,4 @@ example:
 install:
 	luarocks install luafilesystem
 
-.PHONY: spec cuke features example install
+.PHONY: spec lint cuke features example install
