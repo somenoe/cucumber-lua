@@ -1,7 +1,7 @@
 package = "Cucumber-Lua"
-version = "0.0-2"
+version = "0.0-3"
 source = {
-  url = "git://github.com/cucumber/cucumber-lua.git"
+  url = "git+https://github.com/cucumber/cucumber-lua.git"
 }
 description = {
   summary = "A cucumber wire protocol implementation",
@@ -15,8 +15,8 @@ description = {
 }
 dependencies = {
   "lua >= 5.1",
-  "luasocket >= 2.0",
-  "luajson >= 1.3"
+  "luasocket >= 3.0",
+  "dkjson >= 2.5"
 }
 build = {
   type = "builtin",

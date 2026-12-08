@@ -1,4 +1,4 @@
-local json = require("json")
+local json = require("dkjson")
 local socket = require("socket")
 
 local CucumberLua = {
@@ -85,7 +85,7 @@ function CucumberLua:StepMatch(text, pattern)
   return {
     id = pattern,
     args = self:FindArgs(text, pattern),
-    source = pattern,
+    source = pattern .. ":1",
     regexp = pattern
   }
 end
@@ -111,7 +111,7 @@ function CucumberLua:Listen (sock)
     conn:send(response_json .. "\n")
     request_json, err = conn:receive()
   end
-  if not err == "closed" then
+  if err ~= "closed" then
     print(err)
   end
   self:Listen(sock)

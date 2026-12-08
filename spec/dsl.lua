@@ -92,6 +92,7 @@ end
 
 function printSummary()
   print ( green(passes) .. " passed, " .. red(fails) .. " failed" )
+  return fails
 end
 
 function string.endsWith(String,End)

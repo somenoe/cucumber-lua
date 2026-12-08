@@ -1,5 +1,5 @@
 Given /^there is no step matching "(.*)"$/ do |pattern|
-  check_file_content lua_step_definitions_path, pattern, false
+  expect(lua_step_definitions_path).not_to have_file_content(pattern)
 end
 
 Given /^the following step definitions:$/ do |step_defs_lua_code|

@@ -15,6 +15,10 @@ printFailures()
 
 print ( "" )
 
-printSummary()
+local fails = printSummary()
 
 print ( "" )
+
+if fails > 0 then
+  os.exit(1)
+end

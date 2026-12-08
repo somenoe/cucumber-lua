@@ -5,12 +5,12 @@ A [wire protocol](https://github.com/cucumber/cucumber-ruby-wire) server for [cu
 
 #### Installation
 
-1. Install Lua 5.2
+1. Install Lua (5.1–5.4 or LuaJIT) and LuaRocks
 
 2. Install cucumber-lua using luarocks:
 
 ```
-luarocks build https://raw.github.com/cucumber/cucumber-lua/master/cucumber-lua-0.0-2.rockspec
+luarocks build https://raw.githubusercontent.com/cucumber/cucumber-lua/main/cucumber-lua-0.0-3.rockspec
 ```
 
 3. Install [Ruby]([url](https://www.ruby-lang.org/en/documentation/installation/)), [cucumber-ruby]([url](http://github.com/cucumber/cucumber-ruby)) and the [wire protocol gem]([url](https://github.com/cucumber/cucumber-ruby-wire)).
@@ -37,7 +37,7 @@ Add a file to load the wire protocol plugin:
 ###### /features/step_definitions/cucumber-lua.wire
 
 ```
-host: 0.0.0.0
+host: 127.0.0.1
 port: 9666
 ```
 

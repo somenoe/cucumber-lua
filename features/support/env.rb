@@ -1,5 +1,7 @@
 require 'aruba/cucumber'
 require 'childprocess'
+require 'socket'
+require 'json'
 
 module WireServerHost
   include Aruba::Api
@@ -11,7 +13,7 @@ module WireServerHost
   def start_wire_server
     write_file lua_step_definitions_path, ""
     write_file "host.lua", lua_host
-    in_current_dir do
+    cd('.') do
       spawn_server_process
     end
   end
@@ -23,6 +25,7 @@ module WireServerHost
   end
 
   def stop_wire_server
+    return unless @server
     until @server.exited?
       @server.stop
     end
@@ -45,11 +48,16 @@ module WireServerHost
   end
 
   def await_server_response
+    retries = 0
     begin
       @socket = TCPSocket.new( "127.0.0.1", 9666 )
       @socket.puts '["step_matches",{"name_to_match":"Given a server"}]'
-      @socket.gets.should =~ /success/
-    rescue
+      expect(@socket.gets).to match(/success/)
+    rescue StandardError => e
+      raise "Lua wire server exited unexpectedly" if @server.exited?
+      retries += 1
+      raise "Timed out waiting for Lua wire server: #{e.message}" if retries > 50
+      sleep 0.1
       retry
     end
     @socket.close

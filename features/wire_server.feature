@@ -17,7 +17,7 @@ Feature: Wire Server
     """
     Then the server should respond as follows:
       | request                                                | response                                                                             |
-      | ["step_matches",{"name_to_match":"Given I'm happy"}]   | ["success",[{"id":"I'm happy","regexp":"I'm happy","source":"I'm happy","args":[]}]] |
+      | ["step_matches",{"name_to_match":"Given I'm happy"}]   | ["success",[{"id":"I'm happy","regexp":"I'm happy","source":"I'm happy:1","args":[]}]] |
 
   Scenario: Defined step matches with arguments
     Given the following step definitions:
@@ -27,8 +27,8 @@ Feature: Wire Server
       """
     Then the server should respond as follows:
       | request                                                      | response                                                                                                                                                             |
-      | ["step_matches",{"name_to_match":"Given I'm 10 years old"}]  | ["success",[{"id":"I'm (%d+) years (%w+)","regexp":"I'm (%d+) years (%w+)","source":"I'm (%d+) years (%w+)","args":[{"val":"10","pos":10},{"val":"old","pos":19}]}]] |
-      | ["step_matches",{"name_to_match":"Given I'm 23 years new"}]  | ["success",[{"id":"I'm (%d+) years (%w+)","regexp":"I'm (%d+) years (%w+)","source":"I'm (%d+) years (%w+)","args":[{"val":"23","pos":10},{"val":"new","pos":19}]}]] |
+      | ["step_matches",{"name_to_match":"Given I'm 10 years old"}]  | ["success",[{"id":"I'm (%d+) years (%w+)","regexp":"I'm (%d+) years (%w+)","source":"I'm (%d+) years (%w+):1","args":[{"val":"10","pos":10},{"val":"old","pos":19}]}]] |
+      | ["step_matches",{"name_to_match":"Given I'm 23 years new"}]  | ["success",[{"id":"I'm (%d+) years (%w+)","regexp":"I'm (%d+) years (%w+)","source":"I'm (%d+) years (%w+):1","args":[{"val":"23","pos":10},{"val":"new","pos":19}]}]] |
 
   Scenario: Passing steps
     Given the following step definitions:
@@ -38,7 +38,7 @@ Feature: Wire Server
       """
     Then the server should respond as follows:
       | request                                                   | response                                                                                      |
-      | ["step_matches",{"name_to_match":"Given I'm harmless"}]   | ["success",[{"id":"I'm harmless","regexp":"I'm harmless","source":"I'm harmless","args":[]}]] |
+      | ["step_matches",{"name_to_match":"Given I'm harmless"}]   | ["success",[{"id":"I'm harmless","regexp":"I'm harmless","source":"I'm harmless:1","args":[]}]] |
       | ["begin_scenario"]                                        | ["success"]                                                                                   |
       | ["invoke",{"id":"I'm harmless","args":[]}]                | ["success"]                                                                                   |
       | ["end_scenario"]                                          | ["success"]                                                                                   |
@@ -51,7 +51,7 @@ Feature: Wire Server
       """
     Then the server should respond as follows:
       | request                                                   | response                                                                                                            |
-      | ["step_matches",{"name_to_match":"Given I'm a teapot"}]   | ["success",[{"id":"I'm a (%w+)","regexp":"I'm a (%w+)","source":"I'm a (%w+)","args":[{"val":"teapot","pos":12}]}]] |
+      | ["step_matches",{"name_to_match":"Given I'm a teapot"}]   | ["success",[{"id":"I'm a (%w+)","regexp":"I'm a (%w+)","source":"I'm a (%w+):1","args":[{"val":"teapot","pos":12}]}]] |
       | ["begin_scenario"]                                        | ["success"]                                                                                                         |
       | ["invoke",{"id":"I'm a (%w+)","args":[]}]                 | ["success"]                                                                                                         |
       | ["end_scenario"]                                          | ["success"]                                                                                                         |
@@ -65,7 +65,7 @@ Feature: Wire Server
       """
     Then the server should respond as follows:
       | request                                                   | response                                                                                                                               |
-      | ["step_matches",{"name_to_match":"Given I'm explosive"}]  | ["success",[{"id":"I'm explosive","regexp":"I'm explosive","source":"I'm explosive","args":[]}]]                                       |
+      | ["step_matches",{"name_to_match":"Given I'm explosive"}]  | ["success",[{"id":"I'm explosive","regexp":"I'm explosive","source":"I'm explosive:1","args":[]}]]                                       |
       | ["begin_scenario"]                                        | ["success"]                                                                                                                            |
       | ["invoke",{"id":"I'm explosive","args":[]}]               | ["fail",{"message":".\/features\/step_definitions\/steps.lua:2: boom","exception":".\/features\/step_definitions\/steps.lua:2: boom"}] |
 
@@ -78,7 +78,7 @@ Feature: Wire Server
       """
     Then the server should respond as follows:
       | request                                                   | response                                                                                                                                |
-      | ["step_matches",{"name_to_match":"Given I go bang"}]      | ["success",[{"id":"I go (%w+)","regexp":"I go (%w+)","source":"I go (%w+)","args":[{"val":"bang","pos":11}]}]]                          |
+      | ["step_matches",{"name_to_match":"Given I go bang"}]      | ["success",[{"id":"I go (%w+)","regexp":"I go (%w+)","source":"I go (%w+):1","args":[{"val":"bang","pos":11}]}]]                          |
       | ["begin_scenario"]                                        | ["success"]                                                                                                                             |
       | ["invoke",{"id":"I go (%w+)","args":["bang"]}]            | ["fail",{"message":".\/features\/step_definitions\/steps.lua:2: bang","exception":".\/features\/step_definitions\/steps.lua:2: bang"}]  |
       | ["end_scenario"]                                          | ["success"]                                                                                                                             |
@@ -92,7 +92,7 @@ Feature: Wire Server
       """
     Then the server should respond as follows:
       | request                                                   | response                                                                                         |
-      | ["step_matches",{"name_to_match":"Given I'm not ready"}]  | ["success",[{"id":"I'm not ready","regexp":"I'm not ready","source":"I'm not ready","args":[]}]] |
+      | ["step_matches",{"name_to_match":"Given I'm not ready"}]  | ["success",[{"id":"I'm not ready","regexp":"I'm not ready","source":"I'm not ready:1","args":[]}]] |
       | ["begin_scenario"]                                        | ["success"]                                                                                      |
       | ["invoke",{"id":"I'm not ready","args":[]}]               | ["pending","coming soon"]                                                                        |
       | ["end_scenario"]                                          | ["success"]                                                                                      |
@@ -114,7 +114,7 @@ Feature: Wire Server
         """
     Then the server should respond as follows:
       | request                                            | response                                                                                                                                   |
-      | ["step_matches",{"name_to_match":"Given I barf"}]  | ["success",[{"id":"I barf","regexp":"I barf","source":"I barf","args":[]}]]                                                                |
+      | ["step_matches",{"name_to_match":"Given I barf"}]  | ["success",[{"id":"I barf","regexp":"I barf","source":"I barf:1","args":[]}]]                                                                |
       | ["begin_scenario"]                                 | ["success"]                                                                                                                                |
       | ["invoke",{"id":"I barf","args":[]}]               | ["fail",{"message":".\/features\/step_definitions\/steps.lua:2: oopsie","exception":".\/features\/step_definitions\/steps.lua:2: oopsie"}] |
     Given the following step definitions:
@@ -124,7 +124,7 @@ Feature: Wire Server
         """
     Then the server should respond as follows:
       | request                                            | response                                                                    |
-      | ["step_matches",{"name_to_match":"Given I barf"}]  | ["success",[{"id":"I barf","regexp":"I barf","source":"I barf","args":[]}]] |
+      | ["step_matches",{"name_to_match":"Given I barf"}]  | ["success",[{"id":"I barf","regexp":"I barf","source":"I barf:1","args":[]}]] |
       | ["begin_scenario"]                                 | ["success"]                                                                 |
       | ["invoke",{"id":"I barf","args":[]}]               | ["success"]                                                                 |
       | ["end_scenario"]                                   | ["success"]                                                                 |
