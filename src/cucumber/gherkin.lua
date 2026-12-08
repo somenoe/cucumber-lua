@@ -91,7 +91,7 @@ function gherkin.parse(text, path)
   text = (text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
   for line in (text .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
 
-  local feature, current, background, pending_tags, description_target
+  local feature, current, background, current_rule, pending_tags, description_target
   local i, last_primary = 1, nil
   while i <= #lines do
     local raw = lines[i]
@@ -150,71 +150,85 @@ function gherkin.parse(text, path)
     else
       local name = trimmed:match("^Feature:%s*(.-)%s*$")
       if name then
-        feature = {type = "feature", name = name, line = line_no, path = path, tags = pending_tags or {}, scenarios = {}}
+        feature = {type = "feature", name = name, line = line_no, path = path, tags = pending_tags or {}, scenarios = {}, rules = {}}
+        current_rule = nil
         pending_tags = nil
         description_target = feature
         last_primary = nil
         i = i + 1
       else
-        name = trimmed:match("^Background:%s*(.-)%s*$")
+        name = trimmed:match("^Rule:%s*(.-)%s*$")
         if name then
-          if not feature then return nil, feature_error(path, line_no, "Background before Feature") end
-          background = {type = "background", name = name, line = line_no, steps = {}, tags = pending_tags or {}}
+          if not feature then return nil, feature_error(path, line_no, "Rule before Feature") end
+          local rule = {type = "rule", keyword = "Rule", name = name, line = line_no, tags = pending_tags or {}, background = nil, scenarios = {}}
+          feature.rules[#feature.rules + 1] = rule
+          current_rule, current = rule, nil
           pending_tags = nil
-          feature.background = background
-          current = background
-          description_target = background
+          description_target = rule
           last_primary = nil
           i = i + 1
         else
-          local keyword, scenario_name = trimmed:match("^(Scenario Outline):%s*(.-)%s*$")
-          if not keyword then keyword, scenario_name = trimmed:match("^(Scenario Template):%s*(.-)%s*$") end
-          if not keyword then keyword, scenario_name = trimmed:match("^(Scenario):%s*(.-)%s*$") end
-          if not keyword then keyword, scenario_name = trimmed:match("^(Example):%s*(.-)%s*$") end
-          if not feature and (keyword or name) then return nil, feature_error(path, line_no, "Scenario before Feature") end
-          if keyword then
-            current = {type = (keyword == "Scenario Outline" or keyword == "Scenario Template") and "scenario_outline" or "scenario", keyword = keyword, name = scenario_name, line = line_no, tags = pending_tags or {}, steps = {}, examples = {}}
-            feature.scenarios[#feature.scenarios + 1] = current
+          name = trimmed:match("^Background:%s*(.-)%s*$")
+          if name then
+            if not feature then return nil, feature_error(path, line_no, "Background before Feature") end
+            background = {type = "background", name = name, line = line_no, steps = {}, tags = pending_tags or {}}
             pending_tags = nil
-            description_target = current
+            if current_rule then current_rule.background = background else feature.background = background end
+            current = background
+            description_target = background
             last_primary = nil
             i = i + 1
           else
-            local examples_name = trimmed:match("^Examples:%s*(.-)%s*$") or trimmed:match("^Scenarios:%s*(.-)%s*$")
-            if examples_name then
-              if not current or current.type ~= "scenario_outline" then return nil, feature_error(path, line_no, "Examples outside Scenario Outline") end
-              local examples = {name = examples_name, line = line_no, tags = pending_tags or {}, rows = {}}
+            local keyword, scenario_name = trimmed:match("^(Scenario Outline):%s*(.-)%s*$")
+            if not keyword then keyword, scenario_name = trimmed:match("^(Scenario Template):%s*(.-)%s*$") end
+            if not keyword then keyword, scenario_name = trimmed:match("^(Scenario):%s*(.-)%s*$") end
+            if not keyword then keyword, scenario_name = trimmed:match("^(Example):%s*(.-)%s*$") end
+            if not feature and (keyword or name) then return nil, feature_error(path, line_no, "Scenario before Feature") end
+            if keyword then
+              current = {type = (keyword == "Scenario Outline" or keyword == "Scenario Template") and "scenario_outline" or "scenario", keyword = keyword, name = scenario_name, line = line_no, tags = pending_tags or {}, steps = {}, examples = {}}
+              local scenarios = current_rule and current_rule.scenarios or feature.scenarios
+              scenarios[#scenarios + 1] = current
               pending_tags = nil
-              current.examples[#current.examples + 1] = examples
-              current.current_examples = examples
-              description_target = nil
+              description_target = current
+              last_primary = nil
               i = i + 1
             else
-              local step_keyword, step_text = trimmed:match("^(Given)%s+(.+)$")
-              if not step_keyword then step_keyword, step_text = trimmed:match("^(When)%s+(.+)$") end
-              if not step_keyword then step_keyword, step_text = trimmed:match("^(Then)%s+(.+)$") end
-              if not step_keyword then step_keyword, step_text = trimmed:match("^(And)%s+(.+)$") end
-              if not step_keyword then step_keyword, step_text = trimmed:match("^(But)%s+(.+)$") end
-              if not step_keyword then step_keyword, step_text = trimmed:match("^(%*)%s+(.+)$") end
-              if step_keyword then
-                if not current then return nil, feature_error(path, line_no, "Step before Scenario or Background") end
-                local primary = step_keyword
-                if primary == "And" or primary == "But" or primary == "*" then primary = last_primary end
-                if step_keyword ~= "And" and step_keyword ~= "But" and step_keyword ~= "*" then last_primary = step_keyword end
-                current.steps[#current.steps + 1] = {keyword = step_keyword, primary_keyword = primary, text = step_text, line = line_no}
+              local examples_name = trimmed:match("^Examples:%s*(.-)%s*$") or trimmed:match("^Scenarios:%s*(.-)%s*$")
+              if examples_name then
+                if not current or current.type ~= "scenario_outline" then return nil, feature_error(path, line_no, "Examples outside Scenario Outline") end
+                local examples = {name = examples_name, line = line_no, tags = pending_tags or {}, rows = {}}
+                pending_tags = nil
+                current.examples[#current.examples + 1] = examples
+                current.current_examples = examples
                 description_target = nil
                 i = i + 1
-              elseif trimmed:match("^|") and current and current.current_examples then
-                local examples = current.current_examples
-                local row = {cells = split_cells(raw), line = line_no}
-                examples.rows[#examples.rows + 1] = row
-                i = i + 1
-              elseif description_target and not trimmed:match("^[%w_]+:") then
-                local old = description_target.description or ""
-                description_target.description = old == "" and trimmed or (old .. "\n" .. trimmed)
-                i = i + 1
               else
-                i = i + 1
+                local step_keyword, step_text = trimmed:match("^(Given)%s+(.+)$")
+                if not step_keyword then step_keyword, step_text = trimmed:match("^(When)%s+(.+)$") end
+                if not step_keyword then step_keyword, step_text = trimmed:match("^(Then)%s+(.+)$") end
+                if not step_keyword then step_keyword, step_text = trimmed:match("^(And)%s+(.+)$") end
+                if not step_keyword then step_keyword, step_text = trimmed:match("^(But)%s+(.+)$") end
+                if not step_keyword then step_keyword, step_text = trimmed:match("^(%*)%s+(.+)$") end
+                if step_keyword then
+                  if not current then return nil, feature_error(path, line_no, "Step before Scenario or Background") end
+                  local primary = step_keyword
+                  if primary == "And" or primary == "But" or primary == "*" then primary = last_primary end
+                  if step_keyword ~= "And" and step_keyword ~= "But" and step_keyword ~= "*" then last_primary = step_keyword end
+                  current.steps[#current.steps + 1] = {keyword = step_keyword, primary_keyword = primary, text = step_text, line = line_no}
+                  description_target = nil
+                  i = i + 1
+                elseif trimmed:match("^|") and current and current.current_examples then
+                  local examples = current.current_examples
+                  local row = {cells = split_cells(raw), line = line_no}
+                  examples.rows[#examples.rows + 1] = row
+                  i = i + 1
+                elseif description_target and not trimmed:match("^[%w_]+:") then
+                  local old = description_target.description or ""
+                  description_target.description = old == "" and trimmed or (old .. "\n" .. trimmed)
+                  i = i + 1
+                else
+                  i = i + 1
+                end
               end
             end
           end
@@ -222,27 +236,31 @@ function gherkin.parse(text, path)
       end
     end
   end
-
   if not feature then return nil, feature_error(path, 1, "missing Feature declaration") end
-  for _, scenario in ipairs(feature.scenarios) do
-    for _, examples in ipairs(scenario.examples) do
-      local rows = examples.rows
-      if #rows > 0 then
-        local header = rows[1].cells
-        examples.header = header
-        examples.data = {}
-        for r = 2, #rows do
-          local item = {line = rows[r].line, values = {}}
-          for c, key in ipairs(header) do item.values[key] = rows[r].cells[c] end
-          examples.data[#examples.data + 1] = item
+  local function finalize_scenarios(scenarios)
+    for _, scenario in ipairs(scenarios or {}) do
+      for _, examples in ipairs(scenario.examples or {}) do
+        local rows = examples.rows
+        if #rows > 0 then
+          local header = rows[1].cells
+          examples.header = header
+          examples.data = {}
+          for r = 2, #rows do
+            local item = {line = rows[r].line, values = {}}
+            for c, key in ipairs(header) do item.values[key] = rows[r].cells[c] end
+            examples.data[#examples.data + 1] = item
+          end
+        else
+          examples.header, examples.data = {}, {}
         end
-      else
-        examples.header, examples.data = {}, {}
       end
+      scenario.current_examples = nil
     end
-    scenario.current_examples = nil
   end
+  finalize_scenarios(feature.scenarios)
+  for _, rule in ipairs(feature.rules) do finalize_scenarios(rule.scenarios) end
   return feature
 end
 
 return gherkin
+

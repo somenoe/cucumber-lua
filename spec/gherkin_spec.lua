@@ -43,6 +43,40 @@ Feature: Outline
     equal(feature.scenarios[2].steps[1].argument.value, "first\n  second")
   end)
 
+  it("parses Rule blocks, rule backgrounds, descriptions, tags, and outlines", function()
+    local feature = assert(gherkin.parse([[@feature
+Feature: Rule support
+  Feature description
+  @rule
+  Rule: Account access
+    Rule description
+    Background:
+      Given an account exists
+    @scenario
+    Scenario: signs in
+      When the user signs in
+    Scenario Outline: greets <name>
+      Then the greeting is <name>
+      Examples:
+        | name |
+        | Ada  |
+]]))
+    equal(#feature.rules, 1)
+    local rule = feature.rules[1]
+    equal(rule.name, "Account access")
+    equal(rule.description, "Rule description")
+    equal(rule.tags[1], "@rule")
+    equal(rule.background.steps[1].text, "an account exists")
+    equal(#rule.scenarios, 2)
+    equal(rule.scenarios[2].examples[1].data[1].values.name, "Ada")
+    equal(rule.scenarios[2].current_examples, nil)
+  end)
+
+  it("reports Rule before Feature", function()
+    local feature, err = gherkin.parse("Rule: misplaced", "bad.feature")
+    equal(feature, nil)
+    assert(err:match("bad%.feature:1: Rule before Feature"))
+  end)
   it("reports malformed structures", function()
     local feature, err = gherkin.parse("Scenario: misplaced", "bad.feature")
     equal(feature, nil)
