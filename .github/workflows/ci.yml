@@ -22,17 +22,17 @@ jobs:
 
       - uses: leafo/gh-actions-luarocks@v4
 
-      - name: Install luacheck
-        run: luarocks install luacheck
+      - name: Install dependencies
+        run: make install
 
       - name: Lint with luacheck
-        run: luacheck src spec bin/cucumber-lua examples
+        run: make lint
 
       - name: Run unit specs
-        run: lua spec/runner.lua
+        run: make test
 
       - name: Run self-hosted features
-        run: lua bin/cucumber-lua
+        run: make cucumber
 
       - name: Run calculator example
         run: make example

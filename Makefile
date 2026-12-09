@@ -1,10 +1,10 @@
-spec:
+test:
 	lua spec/runner.lua
 
 lint:
 	luacheck src spec bin/cucumber-lua examples
 
-cuke features:
+cucumber features:
 	lua bin/cucumber-lua
 
 example:
@@ -13,6 +13,7 @@ example:
 
 install:
 	luarocks install luafilesystem
+	luarocks install luacheck
 
 ci:
 	act -j test --matrix lua:5.4 -P ubuntu-slim=catthehacker/ubuntu:act-latest
@@ -20,4 +21,4 @@ ci:
 ci-all:
 	act -j test -P ubuntu-slim=catthehacker/ubuntu:act-latest
 
-.PHONY: spec lint cuke features example install ci ci-all
+.PHONY: test lint cucumber features example install ci ci-all
