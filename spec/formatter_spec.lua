@@ -122,4 +122,56 @@ describe("Formatters", function()
     equal(contents, output .. "\n")
     assert(not contents:match("\27%["))
   end)
+
+  it("supports custom formatter registration, ANSI colors, strict JUnit, and empty-feature suite errors", function()
+    formatter.register("custom_test", {
+      format = function(report)
+        return "custom:" .. tostring(#(report.scenarios or {}))
+      end,
+    })
+    equal(formatter.format({scenarios = {{}}}, {format = "custom_test"}), "custom:1")
+    equal(pcall(formatter.register, "", {format = function() end}), false)
+    equal(pcall(formatter.register, "bad", {}), false)
+
+    local report = {
+      features = {{
+        name = "Suite",
+        path = "s.feature",
+        line = 1,
+        scenarios = {{
+          name = "Pending",
+          keyword = "Scenario",
+          line = 2,
+          path = "s.feature",
+          status = "pending",
+          steps = {{keyword = "Given", text = "todo", line = 3, status = "pending", section = "background"}},
+          logs = {"scenario log"},
+        }},
+      }},
+      scenarios = {},
+      counts = {scenarios = {pending = 1}, steps = {pending = 1}},
+      seed = 99,
+    }
+    report.scenarios = report.features[1].scenarios
+
+    local colored = formatter.format(report, {color = true})
+    assert(colored:match("\27%["))
+    assert(colored:match("Background:"))
+    assert(colored:match("Pending Scenarios:"))
+    assert(colored:match("Randomized with seed 99"))
+
+    local junit_strict = formatter.format(report, {format = "junit", strict = true})
+    assert(junit_strict:match("<failure "))
+
+    local empty_err_report = {
+      features = {},
+      scenarios = {},
+      counts = {scenarios = {}, steps = {}},
+      hook_errors = {"BeforeAll exploded"},
+    }
+    local empty_json = formatter.format(empty_err_report, {format = "json"})
+    assert(empty_json:match("BeforeAll exploded"))
+    local empty_junit = formatter.format(empty_err_report, {format = "junit"})
+    assert(empty_junit:match("<error "))
+  end)
 end)

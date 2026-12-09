@@ -94,4 +94,22 @@ describe("Command-line options", function()
     os.remove(rerun_path)
     if not ok then error(err, 0) end
   end)
+
+  it("handles -- separator, unknown options, and CLI flags end-to-end", function()
+    local opts = assert(cli.parse_args({"--", "-weird.feature"}))
+    equal(opts.paths[1], "-weird.feature")
+
+    local bad_opt, err = cli.parse_args({"--bogus"})
+    equal(bad_opt, nil)
+    assert(err:match("unknown option"))
+
+    local bad_eq, err2 = cli.parse_args({"--bogus=1"})
+    equal(bad_eq, nil)
+    assert(err2:match("unknown option"))
+
+    equal(cli.main({"--help"}), 0)
+    equal(cli.main({"--version"}), 0)
+    equal(cli.main({"--dry-run", "--no-color", "-f", "summary", "features/cucumber_lua.feature"}), 0)
+    equal(cli.main({"--strict", "-n", "Report a pending step", "features/cucumber_lua.feature"}), 1)
+  end)
 end)

@@ -140,4 +140,77 @@ Feature: Rule support
     equal(f8, nil)
     assert(e8:match("unsupported language"))
   end)
+
+  it("parses backtick DocStrings, DataTable cell escapes, and multiple tagged Examples", function()
+    local feature = assert(gherkin.parse([[
+Feature: Edge syntax
+  Scenario: Backtick and escapes
+    Given code:
+      ```lua
+      local x = 1
+      \`\`\`
+      ```
+    And cells:
+      | col \| 1 | col \\ 2 |
+      | a\nb     | trail\|  |
+  Scenario Outline: Multi <v>
+    Given <v>
+    @first
+    Examples:
+      | v |
+      | 1 |
+    @second
+    Examples:
+      | v |
+      | 2 |
+]]))
+    local ds = feature.scenarios[1].steps[1].argument
+    equal(ds.content_type, "lua")
+    equal(ds.value, "local x = 1\n```")
+
+    local dt = feature.scenarios[1].steps[2].argument.value
+    equal(dt[1][1], "col | 1")
+    equal(dt[1][2], "col \\ 2")
+    equal(dt[2][1], "a\nb")
+    equal(dt[2][2], "trail|")
+
+    local outline = feature.scenarios[2]
+    equal(#outline.examples, 2)
+    equal(outline.examples[1].tags[1], "@first")
+    equal(outline.examples[2].tags[1], "@second")
+  end)
+
+  it("reports remaining structural validation errors", function()
+    local cases = {
+      {"", "missing Feature declaration"},
+      {"Background:\n  Given x\n", "Background before Feature"},
+      {"Scenario: S\n  Given x\n", "Scenario before Feature"},
+      {"Feature: F\nBackground:\n  Given a\nBackground:\n  Given b\n", "duplicate Background declaration"},
+      {"Feature: F\nScenario: S\n  Given a\nExamples:\n  | a |\n  | 1 |\n", "Examples outside Scenario Outline"},
+      {"Feature: F\nGiven a\n", "Step before Scenario or Background"},
+      {"Feature: F\nScenario: S\n  @bad\n  Given a\n", "tags are not allowed on steps"},
+      {"Feature: F\nScenario: S\n  \"\"\"\n  hi\n  \"\"\"\n", "DocString without a step"},
+      {"Feature: F\nScenario: S\n  Given a\n  \"\"\"\n  unclosed\n", "unclosed DocString"},
+      {"Feature: F\nScenario: S\n  | a |\n", "DataTable without a step"},
+      {"Feature: F\nScenario: S\n  Given a\n    | a |\n    | b |\n", nil},
+      {
+        "Feature: F\nScenario: S\n  Given a\n    | a |\n    \"\"\"\n    x\n    \"\"\"\n",
+        "Step already has an argument",
+      },
+      {
+        "Feature: F\nScenario Outline: O\n  Given <x>\n  Examples:\n    | x | y |\n    | 1 |\n",
+        "inconsistent cell count",
+      },
+      {"Feature: F\n@dangling\n", "dangling tags at end of file"},
+    }
+    for _, case in ipairs(cases) do
+      local f, err = gherkin.parse(case[1], "err.feature")
+      if case[2] then
+        equal(f, nil)
+        assert(err:match(case[2]), "expected '" .. case[2] .. "' in: " .. tostring(err))
+      else
+        assert(f ~= nil)
+      end
+    end
+  end)
 end)

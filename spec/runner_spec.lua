@@ -167,4 +167,102 @@ Feature: Expand
     equal(dry_report.counts.steps.undefined, 2)
     equal(#dry_report.snippets, 2)
   end)
+
+  it("executes Rule backgrounds, Pending, ambiguous steps, and hook failures", function()
+    prepare()
+    local log_order = {}
+    Given("feature bg", function() log_order[#log_order + 1] = "fbg" end)
+    Given("rule bg", function() log_order[#log_order + 1] = "rbg" end)
+    When("rule step", function() log_order[#log_order + 1] = "step" end)
+    Then("pending step", function() Pending("todo") end)
+    Given("dup", function() end)
+    Then("dup", function() end)
+
+    local feature = assert(gherkin.parse([[
+Feature: Rules and states
+  Background:
+    Given feature bg
+  Rule: Access
+    Background:
+      Given rule bg
+    Scenario: Passing rule
+      When rule step
+    Scenario: Pending case
+      Then pending step
+      And rule step
+    Scenario: Ambiguous case
+      Given dup
+      And rule step
+]], "rules.feature"))
+
+    local non_strict = runner.run({features = {feature}})
+    equal(table.concat(log_order, ","), "fbg,rbg,step,fbg,rbg,fbg,rbg")
+    equal(non_strict.scenarios[1].status, "passed")
+    equal(non_strict.scenarios[2].status, "pending")
+    equal(non_strict.scenarios[2].steps[4].status, "skipped")
+    equal(non_strict.scenarios[3].status, "ambiguous")
+    equal(non_strict.success, false)
+
+    -- BeforeAll failure skips all scenarios and still runs AfterAll
+    prepare()
+    local after_all_ran = false
+    BeforeAll(function() error("suite boom") end)
+    AfterAll(function() after_all_ran = true end)
+    Given("ok", function() end)
+    local f2 = assert(gherkin.parse("Feature: Suite\n  Scenario: S\n    Given ok\n", "suite.feature"))
+    local suite_fail = runner.run({features = {f2}})
+    equal(after_all_ran, true)
+    equal(suite_fail.scenarios[1].status, "skipped")
+    equal(suite_fail.success, false)
+
+    -- BeforeStep and AfterStep failures
+    prepare()
+    local after_step_ran = false
+    BeforeStep(function() error("bstep") end)
+    AfterStep(function() after_step_ran = true end)
+    Given("ok", function() end)
+    local bstep_res = runner.run({features = {f2}})
+    equal(after_step_ran, true)
+    equal(bstep_res.scenarios[1].status, "failed")
+    assert(bstep_res.scenarios[1].steps[1].error:match("bstep"))
+
+    prepare()
+    AfterStep(function() error("astep") end)
+    Given("ok", function() end)
+    local astep_res = runner.run({features = {f2}})
+    equal(astep_res.scenarios[1].status, "failed")
+    assert(astep_res.scenarios[1].steps[1].error:match("astep"))
+  end)
+
+  it("handles retry exhaustion, World constructor errors, and hook attachments", function()
+    prepare()
+    local tries = 0
+    Given("always fails", function()
+      tries = tries + 1
+      error("nope")
+    end)
+    local f = assert(gherkin.parse("Feature: Retry\n  Scenario: Fails\n    Given always fails\n"))
+    local r = runner.run({features = {f}, retry = 2})
+    equal(tries, 3)
+    equal(r.scenarios[1].attempts, 3)
+    equal(r.scenarios[1].status, "failed")
+
+    prepare()
+    Before(function()
+      World:log("before-log")
+      World:attach("before-att", "text/plain")
+    end)
+    Given("ok", function() end)
+    local f2 = assert(gherkin.parse("Feature: HookAttach\n  Scenario: S\n    Given ok\n"))
+    local r2 = runner.run({features = {f2}})
+    equal(r2.scenarios[1].logs[1], "before-log")
+    equal(r2.scenarios[1].attachments[1].data, "before-att")
+
+    prepare()
+    SetWorldConstructor(function() error("world init failed") end)
+    Given("ok", function() end)
+    local r3 = runner.run({features = {f2}})
+    equal(r3.scenarios[1].status, "failed")
+    assert(r3.scenarios[1].before_hook_errors[1]:match("world init failed"))
+  end)
 end)

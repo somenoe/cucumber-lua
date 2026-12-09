@@ -26,4 +26,20 @@ describe("Filesystem utilities", function()
     equal(content, nil)
     assert(type(err) == "string")
   end)
+
+  it("checks directory/file existence and lists/finds files", function()
+    equal(fs.is_dir("src"), true)
+    equal(fs.is_file("src/cucumber.lua"), true)
+    equal(fs.is_dir("no-such-dir-12345"), false)
+
+    local entries = assert(fs.list_dir("features"))
+    assert(#entries >= 1)
+
+    local found = assert(fs.find_files("src/cucumber/formatters", ".lua"))
+    assert(#found >= 6)
+
+    local missing, err = fs.find_files("no-such-dir-12345", ".lua")
+    equal(missing, nil)
+    assert(type(err) == "string")
+  end)
 end)

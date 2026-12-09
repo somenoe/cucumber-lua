@@ -84,7 +84,7 @@ DSL functions:
 
 ```sh
 lua spec/runner.lua
-luacheck src spec bin/cucumber-lua
+luacheck src spec bin/cucumber-lua examples
 lua bin/cucumber-lua
 make example
 ```
