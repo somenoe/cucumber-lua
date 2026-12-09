@@ -83,7 +83,7 @@ Feature: Isolated
 
   it("keeps rockspec build.modules in sync with src/", function()
     local fs = require("cucumber.fs")
-    local rockspec_text = assert(fs.read_file("cucumber-lua-0.0-3.rockspec"))
+    local rockspec_text = assert(fs.read_file("cucumber-lua-0.1.0-1.rockspec"))
     local files = assert(fs.find_files("src", ".lua"))
     for _, file in ipairs(files) do
       local norm = fs.normalize(file)

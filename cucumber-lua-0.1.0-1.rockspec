@@ -1,17 +1,22 @@
+rockspec_format = "3.0"
 package = "cucumber-lua"
-version = "0.0-3"
+version = "0.1.0-1"
 source = {
-  url = "git+https://github.com/cucumber/cucumber-lua.git"
+  url = "git+https://github.com/somenoe/cucumber-lua.git",
+  tag = "v0.1.0"
 }
 description = {
-  summary = "A standalone pure-Lua Cucumber runner",
+  summary = "A standalone pure-Lua Cucumber runner (fork of cucumber/cucumber-lua)",
   detailed = [[
-    A Lua command-line runner for Gherkin feature files and Lua step definitions.
+    A fork of cucumber/cucumber-lua rewritten as a standalone pure-Lua
+    command-line runner for Gherkin feature files and Lua step definitions.
     No Ruby runtime or wire protocol dependencies are required.
   ]],
-  homepage = "http://github.com/cucumber/cucumber-lua",
-  maintainer = "Josh Chisholm, Featurist <josh@featurist.co.uk>",
-  license = "MIT"
+  homepage = "https://github.com/somenoe/cucumber-lua",
+  issues_url = "https://github.com/somenoe/cucumber-lua/issues",
+  maintainer = "somenoe",
+  license = "MIT",
+  labels = { "bdd", "cucumber", "gherkin", "testing" }
 }
 dependencies = {
   "lua >= 5.1"

@@ -1,13 +1,21 @@
 # Cucumber-Lua
 
-A standalone pure-Lua command-line runner for Gherkin `.feature` files and Lua step definitions. No Ruby runtime or wire protocol server is required.
+> **Note:** This repository is a fork of [cucumber/cucumber-lua](https://github.com/cucumber/cucumber-lua), rewritten as a **pure-Lua** standalone runner. Unlike the original wire-protocol implementation, no Ruby runtime or wire protocol server is required.
+
+A standalone pure-Lua command-line runner for Gherkin `.feature` files and Lua step definitions.
 
 ## Installation
 
-Requires Lua 5.1–5.4 or LuaJIT. Install with LuaRocks:
+Requires Lua 5.1–5.4 or LuaJIT. Install from LuaRocks:
 
 ```sh
-luarocks build cucumber-lua-0.0-3.rockspec
+luarocks install somenoe/cucumber-lua
+```
+
+Or build from a local checkout:
+
+```sh
+luarocks make cucumber-lua-0.1.0-1.rockspec
 ```
 
 `luafilesystem` is optional and improves filesystem discovery; the runner has a shell-based fallback when it is unavailable.

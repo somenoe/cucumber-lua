@@ -1,3 +1,3 @@
 return {
-  _VERSION = "0.0-3",
+  _VERSION = "0.1.0",
 }
