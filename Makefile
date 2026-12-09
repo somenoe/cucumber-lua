@@ -14,4 +14,10 @@ example:
 install:
 	luarocks install luafilesystem
 
-.PHONY: spec lint cuke features example install
+ci:
+	act -j test --matrix lua:5.4 -P ubuntu-slim=catthehacker/ubuntu:act-latest
+
+ci-all:
+	act -j test -P ubuntu-slim=catthehacker/ubuntu:act-latest
+
+.PHONY: spec lint cuke features example install ci ci-all

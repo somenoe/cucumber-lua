@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +26,7 @@ jobs:
         run: luarocks install luacheck
 
       - name: Lint with luacheck
-        run: luacheck src spec bin/cucumber-lua
+        run: luacheck src spec bin/cucumber-lua examples
 
       - name: Run unit specs
         run: lua spec/runner.lua
