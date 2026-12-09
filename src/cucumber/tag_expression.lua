@@ -57,7 +57,7 @@ function tag_expression.parse(expr)
     local token = tokens[pos]
     if token == "not" then
       pos = pos + 1
-      return {op = "not", operand = parse_primary()}
+      return { op = "not", operand = parse_primary() }
     end
     if token == "(" then
       pos = pos + 1
@@ -75,14 +75,14 @@ function tag_expression.parse(expr)
       error("invalid tag token in tag expression: " .. tostring(token), 0)
     end
     pos = pos + 1
-    return {op = "tag", value = token}
+    return { op = "tag", value = token }
   end
 
   local function parse_and()
     local node = parse_primary()
     while tokens[pos] == "and" do
       pos = pos + 1
-      node = {op = "and", left = node, right = parse_primary()}
+      node = { op = "and", left = node, right = parse_primary() }
     end
     return node
   end
@@ -91,7 +91,7 @@ function tag_expression.parse(expr)
     local node = parse_and()
     while tokens[pos] == "or" do
       pos = pos + 1
-      node = {op = "or", left = node, right = parse_and()}
+      node = { op = "or", left = node, right = parse_and() }
     end
     return node
   end

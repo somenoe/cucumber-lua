@@ -25,12 +25,18 @@ local function merge_tags(...)
 end
 
 local function substitute(text, values)
-  if type(text) ~= "string" then return text end
-  return (text:gsub("<([^<>]+)>", function(key)
-    local value = values[key]
-    if value == nil then return "<" .. key .. ">" end
-    return tostring(value)
-  end))
+  if type(text) ~= "string" then
+    return text
+  end
+  return (
+    text:gsub("<([^<>]+)>", function(key)
+      local value = values[key]
+      if value == nil then
+        return "<" .. key .. ">"
+      end
+      return tostring(value)
+    end)
+  )
 end
 
 local function substitute_step(step, values)
@@ -108,7 +114,8 @@ function compiler.expand(feature)
 end
 
 local function matches_line(feature, scenario, line)
-  if line == feature.line
+  if
+    line == feature.line
     or line == scenario.line
     or line == scenario.outline_line
     or line == (scenario.examples and scenario.examples.line)
@@ -116,18 +123,26 @@ local function matches_line(feature, scenario, line)
   then
     return true
   end
-  if feature.background and line == feature.background.line then return true end
+  if feature.background and line == feature.background.line then
+    return true
+  end
   if scenario.rule and scenario.rule.background and line == scenario.rule.background.line then
     return true
   end
   for _, step in ipairs(scenario.steps or {}) do
-    if line == step.line then return true end
+    if line == step.line then
+      return true
+    end
   end
   for _, step in ipairs(feature.background and feature.background.steps or {}) do
-    if line == step.line then return true end
+    if line == step.line then
+      return true
+    end
   end
   for _, step in ipairs(scenario.rule and scenario.rule.background and scenario.rule.background.steps or {}) do
-    if line == step.line then return true end
+    if line == step.line then
+      return true
+    end
   end
   return false
 end
@@ -136,11 +151,15 @@ local function selected_by_line(feature, scenario, filter, line_filters)
   local norm_path = fs.normalize(feature.path)
   if line_filters and norm_path and line_filters[norm_path] then
     for _, line in ipairs(line_filters[norm_path]) do
-      if matches_line(feature, scenario, tonumber(line)) then return true end
+      if matches_line(feature, scenario, tonumber(line)) then
+        return true
+      end
     end
     return false
   end
-  if not filter then return true end
+  if not filter then
+    return true
+  end
   local file, line
   if type(filter) == "table" then
     file, line = fs.normalize(filter.path), tonumber(filter.line)
@@ -150,23 +169,35 @@ local function selected_by_line(feature, scenario, filter, line_filters)
     file, line = tostring(filter):match("^(.*):(%d+)$")
     file, line = fs.normalize(file), tonumber(line)
   end
-  if not line then return true end
-  if file and file ~= norm_path then return false end
+  if not line then
+    return true
+  end
+  if file and file ~= norm_path then
+    return false
+  end
   return matches_line(feature, scenario, line)
 end
 
 local function selected_by_name(scenario, patterns)
-  if not patterns or (type(patterns) == "table" and #patterns == 0) then return true end
-  if type(patterns) ~= "table" then patterns = {patterns} end
+  if not patterns or (type(patterns) == "table" and #patterns == 0) then
+    return true
+  end
+  if type(patterns) ~= "table" then
+    patterns = { patterns }
+  end
   for _, pattern in ipairs(patterns) do
-    if string.find(scenario.name or "", pattern) then return true end
+    if string.find(scenario.name or "", pattern) then
+      return true
+    end
   end
   return false
 end
 
 local function make_prng(seed)
   local state = math.floor(tonumber(seed) or os.time()) % 2147483647
-  if state <= 0 then state = 1 end
+  if state <= 0 then
+    state = 1
+  end
   return function(n)
     state = (state * 48271) % 2147483647
     return (state % n) + 1
@@ -214,11 +245,12 @@ function compiler.compile(features, opts)
     feature_map[feature] = feature_result
     for _, scenario in ipairs(compiler.expand(feature)) do
       local tags = scenario.tags or merge_tags(feature.tags)
-      if selected_by_line(feature, scenario, opts.line, opts.line_filters)
+      if
+        selected_by_line(feature, scenario, opts.line, opts.line_filters)
         and compiled_tags.evaluate(tags)
         and selected_by_name(scenario, opts.name)
       then
-        work_items[#work_items + 1] = {feature = feature, scenario = scenario}
+        work_items[#work_items + 1] = { feature = feature, scenario = scenario }
       end
     end
   end

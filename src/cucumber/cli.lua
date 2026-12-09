@@ -16,24 +16,36 @@ end
 
 local function execute_suite(opts)
   local raw_paths, expand_err = loader.expand_argfiles(opts.paths)
-  if not raw_paths then return nil, expand_err end
-  if #raw_paths == 0 then raw_paths[1] = "features" end
+  if not raw_paths then
+    return nil, expand_err
+  end
+  if #raw_paths == 0 then
+    raw_paths[1] = "features"
+  end
 
   local requires = #opts.requires > 0 and opts.requires or loader.default_require_paths(raw_paths)
   dsl.reset()
   dsl.install_globals()
   local loaded, load_error = loader.load_files(requires)
-  if not loaded then return nil, load_error end
+  if not loaded then
+    return nil, load_error
+  end
 
   local paths, path_error = loader.feature_files(raw_paths)
-  if not paths then return nil, path_error end
+  if not paths then
+    return nil, path_error
+  end
 
   local features = {}
   for _, path in ipairs(paths) do
     local text, read_error = fs.read_file(path)
-    if not text then return nil, read_error end
+    if not text then
+      return nil, read_error
+    end
     local feature, parse_error = gherkin.parse(text, path)
-    if not feature then return nil, parse_error end
+    if not feature then
+      return nil, parse_error
+    end
     features[#features + 1] = feature
   end
 
@@ -48,7 +60,9 @@ local function execute_suite(opts)
     order = opts.order,
     retry = opts.retry,
   })
-  if not ok then return nil, report end
+  if not ok then
+    return nil, report
+  end
 
   for _, entry in ipairs(opts.formats) do
     local format_options = {
@@ -62,7 +76,9 @@ local function execute_suite(opts)
       format_options.color = true
     end
     local output, output_error = formatter.print(report, format_options)
-    if not output then return nil, output_error end
+    if not output then
+      return nil, output_error
+    end
   end
 
   return report
@@ -86,7 +102,9 @@ function cli.main(args)
 
   for _, entry in ipairs(opts.formats) do
     local selected, format_error = formatter.get(entry.format)
-    if not selected then return fail_cli(format_error) end
+    if not selected then
+      return fail_cli(format_error)
+    end
   end
 
   local report, suite_err = execute_suite(opts)

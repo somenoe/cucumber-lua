@@ -116,26 +116,29 @@ Funcionalidade: Português
 
   it("registers custom dialects and validates arguments", function()
     i18n.register("x-custom", {
-      feature = {"Story"},
-      rule = {"Rule"},
-      background = {"Setup"},
-      scenario = {"Case"},
-      scenario_outline = {"Template"},
-      examples = {"Cases"},
-      given = {"Assume "},
-      when = {"Perform "},
-      then_ = {"Expect "},
-      and_ = {"Also "},
-      but = {"Except "},
+      feature = { "Story" },
+      rule = { "Rule" },
+      background = { "Setup" },
+      scenario = { "Case" },
+      scenario_outline = { "Template" },
+      examples = { "Cases" },
+      given = { "Assume " },
+      when = { "Perform " },
+      then_ = { "Expect " },
+      and_ = { "Also " },
+      but = { "Except " },
     })
 
-    local feature = assert(gherkin.parse([[# language: x-custom
+    local feature = assert(gherkin.parse(
+      [[# language: x-custom
 Story: Custom dialect
   Case: Works
     Assume a condition
     Perform an action
     Expect a result
-]], "custom.feature"))
+]],
+      "custom.feature"
+    ))
     equal(feature.name, "Custom dialect")
     equal(feature.scenarios[1].steps[1].primary_keyword, "Given")
     equal(feature.scenarios[1].steps[3].primary_keyword, "Then")

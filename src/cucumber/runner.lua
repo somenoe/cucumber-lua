@@ -15,12 +15,16 @@ local function copy_tags(tags)
 end
 
 local function failure_message(err)
-  if type(err) == "table" then return err.message or tostring(err) end
+  if type(err) == "table" then
+    return err.message or tostring(err)
+  end
   return tostring(err)
 end
 
 local function append_error(existing, message)
-  if not existing or existing == "" then return message end
+  if not existing or existing == "" then
+    return message
+  end
   return existing .. "\n" .. message
 end
 
@@ -35,7 +39,9 @@ local function run_hooks(hooks, tags, world, ...)
   for _, hook in ipairs(hooks or {}) do
     if hook_matches(hook, tags) then
       local ok, err = pcall(hook.fn, world, ...)
-      if not ok then return false, err end
+      if not ok then
+        return false, err
+      end
     end
   end
   return true
@@ -52,7 +58,9 @@ local function run_teardown_hooks(hooks, tags, world, ...)
       end
     end
   end
-  if #errors > 0 then return false, table.concat(errors, "\n") end
+  if #errors > 0 then
+    return false, table.concat(errors, "\n")
+  end
   return true
 end
 
@@ -97,7 +105,7 @@ local function create_world(reg, opts, skip_execution, active_ref, result)
 
   if world.attach == nil then
     world.attach = function(_, data, media_type)
-      local entry = {data = tostring(data or ""), media_type = media_type or "text/plain"}
+      local entry = { data = tostring(data or ""), media_type = media_type or "text/plain" }
       local active = active_ref.record
       if active then
         active.embeddings = active.embeddings or {}
@@ -183,9 +191,7 @@ local function execute_step(ctx, step, section)
   else
     record.match_location = match.definition.location
     ctx.active_ref.record = record
-    local before_step_ok, before_step_err = run_hooks(
-      ctx.reg.before_step, ctx.scenario.tags, ctx.world, step
-    )
+    local before_step_ok, before_step_err = run_hooks(ctx.reg.before_step, ctx.scenario.tags, ctx.world, step)
     if not before_step_ok then
       record.status = "failed"
       record.error = failure_message(before_step_err)
@@ -208,13 +214,14 @@ local function execute_step(ctx, step, section)
         ctx.result.status = "failed"
       end
     end
-    local after_step_ok, after_step_err = run_teardown_hooks(
-      ctx.reg.after_step, ctx.scenario.tags, ctx.world, step, record
-    )
+    local after_step_ok, after_step_err =
+      run_teardown_hooks(ctx.reg.after_step, ctx.scenario.tags, ctx.world, step, record)
     ctx.active_ref.record = nil
     if not after_step_ok then
       record.error = append_error(record.error, after_step_err)
-      if record.status ~= "failed" then record.status = "failed" end
+      if record.status ~= "failed" then
+        record.status = "failed"
+      end
       ctx.failed = true
       ctx.result.status = "failed"
     end
@@ -266,7 +273,7 @@ local function run_scenario_once(reg, feature, scenario, opts, skip_execution)
   }
   local attempt_snippets = {}
   local scenario_started = os.clock()
-  local active_ref = {record = nil}
+  local active_ref = { record = nil }
   local world, world_ok, world_err = create_world(reg, opts, skip_execution, active_ref, result)
 
   local prev_world = _G.World
@@ -331,8 +338,7 @@ local function run_scenario_once(reg, feature, scenario, opts, skip_execution)
     end
   end
 
-  local chain = (opts.dry_run or skip_execution)
-    and execute_body
+  local chain = (opts.dry_run or skip_execution) and execute_body
     or wrap_around_hooks(reg, scenario, world, result, execute_body)
 
   chain()
@@ -346,7 +352,9 @@ function runner.run(opts)
   local reg = opts.registry or dsl.registry()
   local compiled = compiler.compile(opts.features, opts)
   local retries = tonumber(opts.retry) or 0
-  if retries < 0 then retries = 0 end
+  if retries < 0 then
+    retries = 0
+  end
 
   local report = {
     features = {},
@@ -363,7 +371,7 @@ function runner.run(opts)
   local started = os.clock()
   local suite_ok = true
 
-  emit(opts, "run_started", {seed = compiled.seed})
+  emit(opts, "run_started", { seed = compiled.seed })
 
   if not opts.dry_run then
     for _, hook in ipairs(reg.before_all or {}) do
@@ -427,8 +435,7 @@ function runner.run(opts)
   report.success = #report.errors == 0
     and report.counts.scenarios.failed == 0
     and report.counts.scenarios.ambiguous == 0
-    and (not opts.strict
-      or (report.counts.scenarios.undefined == 0 and report.counts.scenarios.pending == 0))
+    and (not opts.strict or (report.counts.scenarios.undefined == 0 and report.counts.scenarios.pending == 0))
 
   emit(opts, "run_finished", report)
   return report

@@ -23,7 +23,9 @@ function loader.expand_argfiles(paths)
     if item:sub(1, 1) == "@" and #item > 1 then
       local file_path = item:sub(2)
       local contents, err = fs.read_file(file_path)
-      if not contents then return nil, "cannot read argfile: " .. tostring(err) end
+      if not contents then
+        return nil, "cannot read argfile: " .. tostring(err)
+      end
       for token in contents:gmatch("%S+") do
         expanded[#expanded + 1] = token
       end
@@ -38,8 +40,12 @@ local function sort_support_files(files)
   table.sort(files, function(a, b)
     local a_env = a:match("[/\\]env%.lua$") or a == "env.lua"
     local b_env = b:match("[/\\]env%.lua$") or b == "env.lua"
-    if a_env and not b_env then return true end
-    if b_env and not a_env then return false end
+    if a_env and not b_env then
+      return true
+    end
+    if b_env and not a_env then
+      return false
+    end
     return a < b
   end)
   return files
@@ -47,12 +53,16 @@ end
 
 local function collect_lua(path)
   if fs.is_file(path) then
-    if path:match("%.lua$") then return {path} end
+    if path:match("%.lua$") then
+      return { path }
+    end
     return {}
   end
   if fs.is_dir(path) then
     local files, err = fs.find_files(path, ".lua")
-    if not files then return nil, err end
+    if not files then
+      return nil, err
+    end
     return sort_support_files(files)
   end
   return nil, "cannot find require path: " .. path
@@ -62,13 +72,17 @@ function loader.load_files(paths)
   local loaded_seen = {}
   for _, path in ipairs(paths) do
     local files, err = collect_lua(path)
-    if not files then return nil, err end
+    if not files then
+      return nil, err
+    end
     for _, file in ipairs(files) do
       local norm = fs.normalize(file)
       if not loaded_seen[norm] then
         loaded_seen[norm] = true
         local ok, load_error = pcall(dofile, file)
-        if not ok then return nil, tostring(load_error) end
+        if not ok then
+          return nil, tostring(load_error)
+        end
       end
     end
   end
@@ -78,7 +92,7 @@ end
 function loader.default_require_paths(paths)
   local candidates, seen = {}, {}
   local function add_root(root)
-    for _, sub in ipairs({"support", "step_definitions"}) do
+    for _, sub in ipairs({ "support", "step_definitions" }) do
       local candidate = fs.join(root, sub)
       local norm = fs.normalize(candidate)
       if not seen[norm] and (fs.is_dir(candidate) or fs.is_file(candidate)) then
@@ -119,7 +133,9 @@ function loader.feature_files(paths)
       end
     elseif fs.is_dir(path) then
       local found, err = fs.find_files(path, ".feature")
-      if not found then return nil, err end
+      if not found then
+        return nil, err
+      end
       for _, file in ipairs(found) do
         local norm = fs.normalize(file)
         if not seen[norm] then

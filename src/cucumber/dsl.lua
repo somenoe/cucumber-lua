@@ -29,8 +29,10 @@ local registry = dsl.new_registry()
 
 local function source_location(level)
   local info = debug and debug.getinfo and debug.getinfo(level, "Sl")
-  if not info then return nil end
-  return {file = info.short_src or info.source, line = info.currentline}
+  if not info then
+    return nil
+  end
+  return { file = info.short_src or info.source, line = info.currentline }
 end
 
 function Registry:register_step(keyword, pattern, fn, level)
@@ -67,7 +69,7 @@ end
 function Registry:register_suite_hook(kind, fn, label, level)
   assert(type(fn) == "function", label .. " hook must be a function")
   local list = self[kind]
-  list[#list + 1] = {fn = fn, location = source_location(level or 3)}
+  list[#list + 1] = { fn = fn, location = source_location(level or 3) }
 end
 
 function Registry:register_parameter_type(spec)
@@ -85,21 +87,25 @@ function Registry:resolve(step)
     if definition.compiled then
       local captures = definition.compiled.match(step.text)
       if captures then
-        matches[#matches + 1] = {definition = definition, captures = captures}
+        matches[#matches + 1] = { definition = definition, captures = captures }
       end
     else
       local found = compat.pack(string.find(step.text, definition.pattern))
       if found[1] then
-        local captures = {n = found.n - 2}
+        local captures = { n = found.n - 2 }
         for i = 3, found.n do
           captures[i - 2] = found[i]
         end
-        matches[#matches + 1] = {definition = definition, captures = captures}
+        matches[#matches + 1] = { definition = definition, captures = captures }
       end
     end
   end
-  if #matches == 0 then return "undefined", nil end
-  if #matches > 1 then return "ambiguous", matches end
+  if #matches == 0 then
+    return "undefined", nil
+  end
+  if #matches > 1 then
+    return "ambiguous", matches
+  end
   return "matched", matches[1]
 end
 
@@ -117,7 +123,7 @@ function Registry:invoke(match, argument)
   return match.definition.fn(compat.unpack(args, 1, count))
 end
 
-for _, keyword in ipairs({"Given", "When", "Then", "And", "But", "DefineStep"}) do
+for _, keyword in ipairs({ "Given", "When", "Then", "And", "But", "DefineStep" }) do
   local name = keyword
   dsl[name] = function(pattern, fn)
     registry:register_step(name, pattern, fn, 4)
@@ -161,7 +167,7 @@ function dsl.SetWorldConstructor(fn)
 end
 
 function dsl.Pending(message)
-  error({[pending_marker] = true, message = message or "Pending"}, 0)
+  error({ [pending_marker] = true, message = message or "Pending" }, 0)
 end
 
 function dsl.registry()
@@ -176,9 +182,22 @@ end
 dsl._registry = registry
 
 local GLOBAL_NAMES = {
-  "Given", "When", "Then", "And", "But", "DefineStep",
-  "Before", "After", "Around", "BeforeAll", "AfterAll",
-  "BeforeStep", "AfterStep", "ParameterType", "SetWorldConstructor", "Pending",
+  "Given",
+  "When",
+  "Then",
+  "And",
+  "But",
+  "DefineStep",
+  "Before",
+  "After",
+  "Around",
+  "BeforeAll",
+  "AfterAll",
+  "BeforeStep",
+  "AfterStep",
+  "ParameterType",
+  "SetWorldConstructor",
+  "Pending",
 }
 
 local saved_globals = nil

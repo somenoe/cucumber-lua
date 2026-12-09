@@ -48,7 +48,7 @@ function progress.format(report, options)
     details[#details + 1] = common.strip_ansi(message)
   end
 
-  local lines = {table.concat(bar)}
+  local lines = { table.concat(bar) }
   for _, detail in ipairs(details) do
     lines[#lines + 1] = detail
   end
@@ -62,8 +62,7 @@ function progress.format(report, options)
     )
   end)
 
-  lines[#lines + 1] = common.summarize("scenarios", counts.scenarios)
-    .. ", " .. common.summarize("steps", counts.steps)
+  lines[#lines + 1] = common.summarize("scenarios", counts.scenarios) .. ", " .. common.summarize("steps", counts.steps)
   if report and report.seed then
     lines[#lines + 1] = "Randomized with seed " .. tostring(report.seed)
   end

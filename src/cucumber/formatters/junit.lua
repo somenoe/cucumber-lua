@@ -12,16 +12,20 @@ local function escape(value)
 end
 
 local function scenario_message(scenario)
-  if scenario.hook_error then return scenario.hook_error end
+  if scenario.hook_error then
+    return scenario.hook_error
+  end
   for _, step in ipairs(scenario.steps or {}) do
-    if step.error then return step.error end
+    if step.error then
+      return step.error
+    end
   end
   return "Scenario " .. (scenario.status or "failed")
 end
 
 function junit.format(report, options)
   options = options or {}
-  local lines = {'<?xml version="1.0" encoding="UTF-8"?>'}
+  local lines = { '<?xml version="1.0" encoding="UTF-8"?>' }
   local suites, total_tests, total_failures, total_errors, total_skipped = {}, 0, 0, 0, 0
 
   for _, feature in ipairs(report and report.features or {}) do
@@ -57,9 +61,13 @@ function junit.format(report, options)
       for _, message in ipairs(report and report.hook_errors or {}) do
         errors = errors + 1
         local escaped = escape(message)
-        cases[#cases + 1] = '    <testcase classname="' .. escape(feature.name or "")
-          .. '" name="suite hook"><error message="' .. escaped .. '">'
-          .. escaped .. "</error></testcase>"
+        cases[#cases + 1] = '    <testcase classname="'
+          .. escape(feature.name or "")
+          .. '" name="suite hook"><error message="'
+          .. escaped
+          .. '">'
+          .. escaped
+          .. "</error></testcase>"
         tests = tests + 1
       end
     end
@@ -95,7 +103,11 @@ function junit.format(report, options)
     for _, message in ipairs(report.hook_errors) do
       local escaped = escape(message)
       suites[#suites + 1] = '    <testcase classname="cucumber" name="suite hook">'
-        .. '<error message="' .. escaped .. '">' .. escaped .. "</error></testcase>"
+        .. '<error message="'
+        .. escaped
+        .. '">'
+        .. escaped
+        .. "</error></testcase>"
     end
     suites[#suites + 1] = "  </testsuite>"
     total_tests = err_count

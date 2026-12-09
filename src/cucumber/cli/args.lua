@@ -24,20 +24,36 @@ end
 local function parse_format_spec(spec)
   local name, out = spec:match("^([^:]+):(.+)$")
   if name then
-    return {format = name, out = out}
+    return { format = name, out = out }
   end
-  return {format = spec}
+  return { format = spec }
 end
 
 local FLAG_OPTIONS = {
-  ["-h"] = function(opts) opts.help = true end,
-  ["--help"] = function(opts) opts.help = true end,
-  ["-v"] = function(opts) opts.version = true end,
-  ["--version"] = function(opts) opts.version = true end,
-  ["--no-color"] = function(opts) opts.color = false end,
-  ["--strict"] = function(opts) opts.strict = true end,
-  ["--dry-run"] = function(opts) opts.dry_run = true end,
-  ["--fail-fast"] = function(opts) opts.fail_fast = true end,
+  ["-h"] = function(opts)
+    opts.help = true
+  end,
+  ["--help"] = function(opts)
+    opts.help = true
+  end,
+  ["-v"] = function(opts)
+    opts.version = true
+  end,
+  ["--version"] = function(opts)
+    opts.version = true
+  end,
+  ["--no-color"] = function(opts)
+    opts.color = false
+  end,
+  ["--strict"] = function(opts)
+    opts.strict = true
+  end,
+  ["--dry-run"] = function(opts)
+    opts.dry_run = true
+  end,
+  ["--fail-fast"] = function(opts)
+    opts.fail_fast = true
+  end,
 }
 
 local VALUE_OPTION_SPECS = {
@@ -56,7 +72,9 @@ local VALUE_OPTION_SPECS = {
       local entry = parse_format_spec(arg)
       opts.formats[#opts.formats + 1] = entry
       opts.format = entry.format
-      if entry.out then opts.out = entry.out end
+      if entry.out then
+        opts.out = entry.out
+      end
     end,
   },
   out = {
@@ -66,7 +84,7 @@ local VALUE_OPTION_SPECS = {
       if #opts.formats > 0 then
         opts.formats[#opts.formats].out = arg
       else
-        opts.formats[1] = {format = opts.format, out = arg}
+        opts.formats[1] = { format = opts.format, out = arg }
       end
     end,
   },
@@ -131,15 +149,23 @@ function args.parse(argv)
         return nil, "missing value for " .. value
       end
       local apply_err = spec.apply(opts, arg)
-      if apply_err then return nil, apply_err end
+      if apply_err then
+        return nil, apply_err
+      end
       i = i + 1
     elseif not positional and value:match("^%-%-[^=]+=") then
       local option, arg = value:match("^(%-%-[^=]+)=(.*)$")
-      if arg == "" then return nil, "missing value for " .. option end
+      if arg == "" then
+        return nil, "missing value for " .. option
+      end
       local spec = VALUE_OPTIONS[option]
-      if not spec then return nil, "unknown option: " .. option end
+      if not spec then
+        return nil, "unknown option: " .. option
+      end
       local apply_err = spec.apply(opts, arg)
-      if apply_err then return nil, apply_err end
+      if apply_err then
+        return nil, apply_err
+      end
     elseif not positional and value:sub(1, 1) == "-" then
       return nil, "unknown option: " .. value
     else
@@ -148,9 +174,11 @@ function args.parse(argv)
     i = i + 1
   end
   if #opts.formats == 0 then
-    opts.formats[1] = {format = opts.format, out = opts.out}
+    opts.formats[1] = { format = opts.format, out = opts.out }
   end
-  if #opts.paths == 0 then opts.paths[1] = "features" end
+  if #opts.paths == 0 then
+    opts.paths[1] = "features"
+  end
   return opts
 end
 

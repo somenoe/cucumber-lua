@@ -1,4 +1,4 @@
-local Calculator = {numbers = {}}
+local Calculator = { numbers = {} }
 
 function Calculator:Reset()
   self.numbers = {}

@@ -34,8 +34,10 @@ Then("the cart should contain {int} item(s)", function(expected)
 end)
 
 Then("the total should be {money}", function(expected)
-  assert(math.abs(World.cart:total() - expected) < 0.001,
-    string.format("expected %.2f, got %.2f", expected, World.cart:total()))
+  assert(
+    math.abs(World.cart:total() - expected) < 0.001,
+    string.format("expected %.2f, got %.2f", expected, World.cart:total())
+  )
 end)
 
 Then("the delivery note should be {string}", function(expected)

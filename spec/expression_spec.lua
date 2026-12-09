@@ -38,7 +38,9 @@ describe("Cucumber expressions", function()
     expression.register_type(types, {
       name = "color",
       regexp = "[a-z]+",
-      transformer = function(v) return v:upper() end,
+      transformer = function(v)
+        return v:upper()
+      end,
     })
     local expr = expression.compile("a {color} ball", types)
     local caps = expr.match("a red ball")
@@ -73,7 +75,7 @@ describe("Cucumber expressions", function()
     assert(alts.match("pick green") ~= nil)
     equal(alts.match("pick yellow"), nil)
 
-    expression.register_type(types, {name = "code", pattern = "[A-Z]+"})
+    expression.register_type(types, { name = "code", pattern = "[A-Z]+" })
     local id_expr = expression.compile("code {code}", types)
     equal(id_expr.match("code ABC")[1], "ABC")
 

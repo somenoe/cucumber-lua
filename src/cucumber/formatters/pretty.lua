@@ -42,8 +42,7 @@ local function append_step(lines, step, counts, enabled, path)
 end
 
 local function append_rule_header(lines, rule, feature_path, enabled)
-  lines[#lines + 1] = "  Rule: " .. (rule.name or "")
-    .. common.location_comment(feature_path, rule.line, enabled)
+  lines[#lines + 1] = "  Rule: " .. (rule.name or "") .. common.location_comment(feature_path, rule.line, enabled)
   if rule.description and rule.description ~= "" then
     for line in rule.description:gmatch("[^\n]+") do
       lines[#lines + 1] = "    " .. line
@@ -54,14 +53,16 @@ end
 function pretty.format(report, options)
   local enabled = common.color_enabled(options)
   local lines = {}
-  local counts = {scenarios = 0, steps = 0, scenario_statuses = {}, step_statuses = {}}
+  local counts = { scenarios = 0, steps = 0, scenario_statuses = {}, step_statuses = {} }
   local features = report and report.features or {}
 
   for _, feature in ipairs(features) do
     if feature.tags and #feature.tags > 0 then
       lines[#lines + 1] = common.colorize(table.concat(feature.tags, " "), "location", enabled)
     end
-    lines[#lines + 1] = (feature.keyword or "Feature") .. ": " .. (feature.name or "")
+    lines[#lines + 1] = (feature.keyword or "Feature")
+      .. ": "
+      .. (feature.name or "")
       .. common.location_comment(feature.path, feature.line, enabled)
     if feature.description and feature.description ~= "" then
       for line in feature.description:gmatch("[^\n]+") do
@@ -118,12 +119,17 @@ function pretty.format(report, options)
   end
 
   common.append_scenario_groups(lines, report and report.scenarios, function(scenario)
-    return "cucumber-lua " .. common.location(scenario.path, scenario.line)
-      .. " # " .. (scenario.keyword or "Scenario") .. ": " .. (scenario.name or "")
+    return "cucumber-lua "
+      .. common.location(scenario.path, scenario.line)
+      .. " # "
+      .. (scenario.keyword or "Scenario")
+      .. ": "
+      .. (scenario.name or "")
   end)
 
   lines[#lines + 1] = common.summarize("scenarios", counts.scenario_statuses, counts.scenarios)
-    .. ", " .. common.summarize("steps", counts.step_statuses, counts.steps)
+    .. ", "
+    .. common.summarize("steps", counts.step_statuses, counts.steps)
   if report and report.seed then
     lines[#lines + 1] = "Randomized with seed " .. tostring(report.seed)
   end

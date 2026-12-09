@@ -2,7 +2,9 @@ local expression = {}
 
 local function match_int(text, pos)
   local s, e = text:find("^%-?%d+", pos)
-  if not s then return nil end
+  if not s then
+    return nil
+  end
   local raw = text:sub(s, e)
   return e + 1, tonumber(raw)
 end
@@ -15,14 +17,18 @@ local function match_float(text, pos)
   if not s then
     s, e = text:find("^%-?%d+", pos)
   end
-  if not s then return nil end
+  if not s then
+    return nil
+  end
   local raw = text:sub(s, e)
   return e + 1, tonumber(raw)
 end
 
 local function match_word(text, pos)
   local s, e = text:find("^[^%s]+", pos)
-  if not s then return nil end
+  if not s then
+    return nil
+  end
   return e + 1, text:sub(s, e)
 end
 
@@ -53,11 +59,11 @@ end
 
 local function make_builtin_types()
   return {
-    int = {name = "int", matcher = match_int},
-    float = {name = "float", matcher = match_float},
-    word = {name = "word", matcher = match_word},
-    string = {name = "string", matcher = match_quoted_string},
-    [""] = {name = "", anonymous = true},
+    int = { name = "int", matcher = match_int },
+    float = { name = "float", matcher = match_float },
+    word = { name = "word", matcher = match_word },
+    string = { name = "string", matcher = match_quoted_string },
+    [""] = { name = "", anonymous = true },
   }
 end
 
@@ -70,7 +76,9 @@ function expression.register_type(types, spec)
   assert(type(spec.name) == "string" and spec.name ~= "", "ParameterType requires a name")
   local pat = spec.pattern or spec.regexp
   assert(type(pat) == "string" and pat ~= "", "ParameterType requires a pattern or regexp")
-  local transformer = spec.transformer or function(v) return v end
+  local transformer = spec.transformer or function(v)
+    return v
+  end
   assert(type(transformer) == "function", "ParameterType transformer must be a function")
 
   local anchored = pat:sub(1, 1) == "^" and pat or ("^" .. pat)
@@ -80,7 +88,9 @@ function expression.register_type(types, spec)
     transformer = transformer,
     matcher = function(text, pos)
       local s, e = text:find(anchored, pos)
-      if not s then return nil end
+      if not s then
+        return nil
+      end
       local raw = text:sub(s, e)
       return e + 1, transformer(raw)
     end,
@@ -88,7 +98,9 @@ function expression.register_type(types, spec)
 end
 
 function expression.is_cucumber_expression(pattern)
-  if type(pattern) ~= "string" then return false end
+  if type(pattern) ~= "string" then
+    return false
+  end
   if pattern:sub(1, 1) == "^" or pattern:sub(-1) == "$" then
     return false
   end
@@ -122,7 +134,7 @@ local function parse_expression(source)
 
   local function flush_literal()
     if #literal > 0 then
-      segments[#segments + 1] = {kind = "literal", value = table.concat(literal)}
+      segments[#segments + 1] = { kind = "literal", value = table.concat(literal) }
       literal = {}
     end
   end
@@ -139,7 +151,7 @@ local function parse_expression(source)
       end
       flush_literal()
       local name = source:sub(i + 1, close - 1)
-      segments[#segments + 1] = {kind = "param", name = name}
+      segments[#segments + 1] = { kind = "param", name = name }
       i = close + 1
     elseif ch == "(" then
       local close = source:find(")", i + 1, true)
@@ -147,7 +159,7 @@ local function parse_expression(source)
         error("unclosed optional group in Cucumber expression: " .. source, 0)
       end
       flush_literal()
-      segments[#segments + 1] = {kind = "optional", value = source:sub(i + 1, close - 1)}
+      segments[#segments + 1] = { kind = "optional", value = source:sub(i + 1, close - 1) }
       i = close + 1
     elseif ch == "/" then
       -- Extract preceding word from literal buffer and following alternative words
@@ -158,9 +170,9 @@ local function parse_expression(source)
       end
       literal = {}
       if prefix ~= "" then
-        segments[#segments + 1] = {kind = "literal", value = prefix}
+        segments[#segments + 1] = { kind = "literal", value = prefix }
       end
-      local options = {first_alt}
+      local options = { first_alt }
       while i <= len and source:sub(i, i) == "/" do
         i = i + 1
         local word = {}
@@ -178,7 +190,7 @@ local function parse_expression(source)
         end
         options[#options + 1] = table.concat(word)
       end
-      segments[#segments + 1] = {kind = "alt", options = options}
+      segments[#segments + 1] = { kind = "alt", options = options }
     else
       literal[#literal + 1] = ch
       i = i + 1
@@ -218,14 +230,18 @@ function expression.compile(source, types)
       local val = seg.value
       if text:sub(pos, pos + #val - 1) == val then
         local matched = match_at(text, seg_idx + 1, pos + #val, captures, cap_count)
-        if matched then return matched end
+        if matched then
+          return matched
+        end
       end
       return match_at(text, seg_idx + 1, pos, captures, cap_count)
     elseif seg.kind == "alt" then
       for _, opt in ipairs(seg.options) do
         if text:sub(pos, pos + #opt - 1) == opt then
           local matched = match_at(text, seg_idx + 1, pos + #opt, captures, cap_count)
-          if matched then return matched end
+          if matched then
+            return matched
+          end
         end
       end
       return nil
@@ -236,16 +252,22 @@ function expression.compile(source, types)
         for end_pos = #text, pos, -1 do
           captures[cap_count + 1] = text:sub(pos, end_pos)
           local matched = match_at(text, seg_idx + 1, end_pos + 1, captures, cap_count + 1)
-          if matched then return matched end
+          if matched then
+            return matched
+          end
         end
         captures[cap_count + 1] = nil
         return nil
       else
         local next_pos, value = ptype.matcher(text, pos)
-        if not next_pos then return nil end
+        if not next_pos then
+          return nil
+        end
         captures[cap_count + 1] = value
         local matched = match_at(text, seg_idx + 1, next_pos, captures, cap_count + 1)
-        if matched then return matched end
+        if matched then
+          return matched
+        end
         captures[cap_count + 1] = nil
         return nil
       end

@@ -7,9 +7,9 @@ describe("Step and hook DSL", function()
     local received, arg_count
     Given("item (%w+) costs (%d+)", function(...)
       arg_count = select("#", ...)
-      received = {...}
+      received = { ... }
     end)
-    local state, match = dsl.resolve({text = "item tea costs 12"})
+    local state, match = dsl.resolve({ text = "item tea costs 12" })
     equal(state, "matched")
     equal(match.captures[1], "tea")
     equal(match.captures[2], "12")
@@ -20,9 +20,9 @@ describe("Step and hook DSL", function()
 
     local expr_args
     When("I buy {int} {word} for {float}", function(n, item, price)
-      expr_args = {n, item, price}
+      expr_args = { n, item, price }
     end)
-    local estate, ematch = dsl.resolve({text = "I buy 3 apples for 4.25"})
+    local estate, ematch = dsl.resolve({ text = "I buy 3 apples for 4.25" })
     equal(estate, "matched")
     dsl.invoke(ematch)
     equal(expr_args[1], 3)
@@ -33,28 +33,28 @@ describe("Step and hook DSL", function()
   it("detects undefined and ambiguous steps and creates argument-aware snippets", function()
     dsl.reset()
     dsl.install_globals()
-    equal(dsl.resolve({text = "nothing"}), "undefined")
+    equal(dsl.resolve({ text = "nothing" }), "undefined")
     Given("same", function() end)
     Then("same", function() end)
-    local state, matches = dsl.resolve({text = "same"})
+    local state, matches = dsl.resolve({ text = "same" })
     equal(state, "ambiguous")
     equal(#matches, 2)
 
-    local snippet = dsl.snippet({keyword = "And", text = "a phrase"})
+    local snippet = dsl.snippet({ keyword = "And", text = "a phrase" })
     assert(snippet:match("Given%("))
     assert(snippet:match("Pending%("))
 
     local dt_snippet = dsl.snippet({
       keyword = "Given",
       text = "a table",
-      argument = {type = "data_table"},
+      argument = { type = "data_table" },
     })
     assert(dt_snippet:match("function%(data_table%)"))
 
     local ds_snippet = dsl.snippet({
       keyword = "Given",
       text = "a doc",
-      argument = {type = "doc_string"},
+      argument = { type = "doc_string" },
     })
     assert(ds_snippet:match("function%(doc_string%)"))
   end)
@@ -68,8 +68,16 @@ describe("Step and hook DSL", function()
     BeforeStep("@fast", fn)
     AfterStep(fn)
     Around("@wrap", fn)
-    SetWorldConstructor(function() return {custom = true} end)
-    ParameterType({name = "hex", regexp = "[0-9a-f]+", transformer = function(v) return v end})
+    SetWorldConstructor(function()
+      return { custom = true }
+    end)
+    ParameterType({
+      name = "hex",
+      regexp = "[0-9a-f]+",
+      transformer = function(v)
+        return v
+      end,
+    })
     DefineStep("color is {hex}", fn)
 
     local registry = dsl.registry()
@@ -79,7 +87,7 @@ describe("Step and hook DSL", function()
     equal(registry.after_step[1].fn, fn)
     equal(registry.around[1].tag_expr, "@wrap")
     assert(type(registry.world_constructor) == "function")
-    equal(dsl.resolve({text = "color is ff00aa"}), "matched")
+    equal(dsl.resolve({ text = "color is ff00aa" }), "matched")
 
     dsl.reset()
     equal(#dsl.registry().before_all, 0)

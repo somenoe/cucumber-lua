@@ -1,6 +1,6 @@
 local status = {}
 
-status.ORDER = {"passed", "failed", "undefined", "pending", "skipped", "ambiguous"}
+status.ORDER = { "passed", "failed", "undefined", "pending", "skipped", "ambiguous" }
 
 function status.new_counts()
   return {

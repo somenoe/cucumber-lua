@@ -39,8 +39,10 @@ describe("Core foundation modules", function()
   end)
 
   it("supports DataTable:map_cells while preserving DataTable metatable", function()
-    local dt = DataTable.new({{"k", "v"}, {"a", "1"}})
-    local mapped = dt:map_cells(function(cell) return cell:upper() end)
+    local dt = DataTable.new({ { "k", "v" }, { "a", "1" } })
+    local mapped = dt:map_cells(function(cell)
+      return cell:upper()
+    end)
     equal(mapped[1][1], "K")
     equal(mapped:hashes()[1].K, "A")
   end)
@@ -55,15 +57,18 @@ describe("Core foundation modules", function()
       World.ok = true
     end)
 
-    local feature = gherkin.parse([[
+    local feature = gherkin.parse(
+      [[
 Feature: Isolated
   Scenario: Run with custom registry
     Given a local step
-]], "isolated.feature")
+]],
+      "isolated.feature"
+    )
 
     local events = {}
     local report = runner.run({
-      features = {feature},
+      features = { feature },
       registry = reg,
       on_event = function(name)
         events[#events + 1] = name
@@ -82,10 +87,7 @@ Feature: Isolated
     local files = assert(fs.find_files("src", ".lua"))
     for _, file in ipairs(files) do
       local norm = fs.normalize(file)
-      assert(
-        rockspec_text:find(norm, 1, true),
-        "missing module in rockspec: " .. norm
-      )
+      assert(rockspec_text:find(norm, 1, true), "missing module in rockspec: " .. norm)
     end
   end)
 end)

@@ -76,12 +76,12 @@ local function match_colon_keyword(trimmed, keywords)
 end
 
 local BLOCK_KEYWORDS = {
-  {kind = "feature", field = "feature"},
-  {kind = "rule", field = "rule"},
-  {kind = "background", field = "background"},
-  {kind = "scenario_outline", field = "scenario_outline"},
-  {kind = "scenario", field = "scenario"},
-  {kind = "examples", field = "examples"},
+  { kind = "feature", field = "feature" },
+  { kind = "rule", field = "rule" },
+  { kind = "background", field = "background" },
+  { kind = "scenario_outline", field = "scenario_outline" },
+  { kind = "scenario", field = "scenario" },
+  { kind = "examples", field = "examples" },
 }
 
 local function match_block_keyword(trimmed, dialect)
@@ -102,11 +102,11 @@ local function match_step_keyword(trimmed, dialect)
     end
   end
   local groups = {
-    {primary = "Given", list = dialect.given},
-    {primary = "When", list = dialect.when},
-    {primary = "Then", list = dialect.then_},
-    {primary = "And", list = dialect.and_},
-    {primary = "But", list = dialect.but},
+    { primary = "Given", list = dialect.given },
+    { primary = "When", list = dialect.when },
+    { primary = "Then", list = dialect.then_ },
+    { primary = "And", list = dialect.and_ },
+    { primary = "But", list = dialect.but },
   }
   for _, group in ipairs(groups) do
     for _, kw in ipairs(group.list or {}) do
@@ -182,7 +182,7 @@ local function parse_table_block(lines, i, current, path)
     if #examples.rows > 0 and #cells ~= #examples.rows[1].cells then
       return nil, feature_error(path, line_no, "inconsistent cell count in Examples table")
     end
-    examples.rows[#examples.rows + 1] = {cells = cells, line = line_no}
+    examples.rows[#examples.rows + 1] = { cells = cells, line = line_no }
     return i + 1, true
   end
 
@@ -212,7 +212,7 @@ local function parse_table_block(lines, i, current, path)
       break
     end
   end
-  step.argument = {type = "data_table", value = DataTable.new(rows), line = line_no}
+  step.argument = { type = "data_table", value = DataTable.new(rows), line = line_no }
   return i, false
 end
 
@@ -225,7 +225,7 @@ local function finalize_scenarios(scenarios)
         examples.header = header
         examples.data = {}
         for r = 2, #rows do
-          local item = {line = rows[r].line, values = {}}
+          local item = { line = rows[r].line, values = {} }
           for c, key in ipairs(header) do
             item.values[key] = rows[r].cells[c]
           end
@@ -383,7 +383,7 @@ function gherkin.parse(text, path)
   local lines = split_lines(text)
   local dialect = i18n.get("en")
   local seen_content = false
-  local state = {path = path}
+  local state = { path = path }
   local i = 1
 
   while i <= #lines do
@@ -414,13 +414,19 @@ function gherkin.parse(text, path)
     elseif trimmed:match('^"""') or trimmed:match("^```") then
       seen_content = true
       local next_i, err = parse_doc_string(lines, i, indent, trimmed, state.current, path)
-      if not next_i then return nil, err end
+      if not next_i then
+        return nil, err
+      end
       i = next_i
     elseif trimmed:sub(1, 1) == "|" then
       seen_content = true
       local next_i, clear_desc_or_err = parse_table_block(lines, i, state.current, path)
-      if not next_i then return nil, clear_desc_or_err end
-      if clear_desc_or_err then state.description_target = nil end
+      if not next_i then
+        return nil, clear_desc_or_err
+      end
+      if clear_desc_or_err then
+        state.description_target = nil
+      end
       i = next_i
     else
       seen_content = true
@@ -451,7 +457,9 @@ function gherkin.parse(text, path)
           return nil, feature_error(path, line_no, "unexpected line: " .. trimmed)
         end
       end
-      if not ok then return nil, err end
+      if not ok then
+        return nil, err
+      end
       i = i + 1
     end
   end

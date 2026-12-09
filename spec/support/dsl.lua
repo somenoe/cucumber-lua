@@ -16,7 +16,9 @@ function descriptions:push(item)
 end
 
 function descriptions:pop()
-  if self.size <= 0 then return nil end
+  if self.size <= 0 then
+    return nil
+  end
   local item = self.items[self.size]
   self.size = self.size - 1
   return item
@@ -73,7 +75,7 @@ function spec.it(name, fn)
 end
 
 function spec.fail(message)
-  error({message = message .. "\n    " .. (traceback() or "")})
+  error({ message = message .. "\n    " .. (traceback() or "") })
 end
 
 function spec.equal(a, b)

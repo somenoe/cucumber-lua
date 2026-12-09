@@ -23,9 +23,13 @@ end
 
 function formatter.get(name)
   name = name or "pretty"
-  if loaded[name] then return loaded[name] end
+  if loaded[name] then
+    return loaded[name]
+  end
   local mod_path = modules[name]
-  if not mod_path then return nil, "unknown format: " .. tostring(name) end
+  if not mod_path then
+    return nil, "unknown format: " .. tostring(name)
+  end
   loaded[name] = require(mod_path)
   return loaded[name]
 end
@@ -33,7 +37,9 @@ end
 function formatter.format(report, options)
   options = options or {}
   local selected, err = formatter.get(options.format)
-  if not selected then return nil, err end
+  if not selected then
+    return nil, err
+  end
   return selected.format(report, options)
 end
 
@@ -48,10 +54,14 @@ function formatter.print(report, options)
     render_options.color = false
   end
   local output, err = formatter.format(report, render_options)
-  if not output then return nil, err end
+  if not output then
+    return nil, err
+  end
   if options.out and options.out ~= "-" then
     local ok, write_error = fs.write_file(options.out, output .. "\n")
-    if not ok then return nil, write_error end
+    if not ok then
+      return nil, write_error
+    end
   else
     io.write(output, "\n")
   end

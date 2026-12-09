@@ -14,9 +14,9 @@ common.COLORS = {
 }
 
 common.SCENARIO_GROUPS = {
-  {label = "Failing Scenarios:", statuses = {failed = true, ambiguous = true}},
-  {label = "Undefined Scenarios:", statuses = {undefined = true}},
-  {label = "Pending Scenarios:", statuses = {pending = true}},
+  { label = "Failing Scenarios:", statuses = { failed = true, ambiguous = true } },
+  { label = "Undefined Scenarios:", statuses = { undefined = true } },
+  { label = "Pending Scenarios:", statuses = { pending = true } },
 }
 
 function common.color_enabled(options)
@@ -25,18 +25,24 @@ function common.color_enabled(options)
 end
 
 function common.colorize(text, state, enabled)
-  if not enabled then return text end
+  if not enabled then
+    return text
+  end
   return (common.COLORS[state] or "") .. text .. common.COLORS.reset
 end
 
 function common.location(path, line)
-  if not path or path == "" then return "" end
+  if not path or path == "" then
+    return ""
+  end
   return tostring(path) .. (line and (":" .. tostring(line)) or "")
 end
 
 function common.location_comment(path, line, enabled)
   local loc = common.location(path, line)
-  if loc == "" then return "" end
+  if loc == "" then
+    return ""
+  end
   return " " .. common.colorize("# " .. loc, "location", enabled)
 end
 
@@ -54,7 +60,9 @@ function common.summarize(subject, values, total_override)
   if total_override ~= nil then
     total = total_override
   end
-  if #parts == 0 then parts[1] = "0 passed" end
+  if #parts == 0 then
+    parts[1] = "0 passed"
+  end
   return tostring(total) .. " " .. subject .. " (" .. table.concat(parts, ", ") .. ")"
 end
 
@@ -102,7 +110,9 @@ function common.collect_snippets(report, include_feature_steps)
 end
 
 function common.append_snippets(lines, snippets)
-  if #snippets == 0 then return end
+  if #snippets == 0 then
+    return
+  end
   lines[#lines + 1] = ""
   lines[#lines + 1] = "You can implement step definitions for undefined steps with:"
   for _, snippet in ipairs(snippets) do

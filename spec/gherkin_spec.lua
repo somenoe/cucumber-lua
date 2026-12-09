@@ -62,12 +62,15 @@ Feature: Outline
     equal(feature.scenarios[2].steps[1].argument.content_type, "text/plain")
     equal(feature.scenarios[2].steps[1].argument.value, 'first\n  """\n  second')
 
-    local french = assert(gherkin.parse([[# language: fr
+    local french = assert(gherkin.parse(
+      [[# language: fr
 Fonctionnalité: Salutation
   Scénario: Dire bonjour
     Soit un utilisateur
     Alors il dit bonjour
-]], "fr.feature"))
+]],
+      "fr.feature"
+    ))
     equal(french.name, "Salutation")
     equal(french.scenarios[1].steps[1].primary_keyword, "Given")
     equal(french.scenarios[1].steps[2].primary_keyword, "Then")
@@ -182,26 +185,26 @@ Feature: Edge syntax
 
   it("reports remaining structural validation errors", function()
     local cases = {
-      {"", "missing Feature declaration"},
-      {"Background:\n  Given x\n", "Background before Feature"},
-      {"Scenario: S\n  Given x\n", "Scenario before Feature"},
-      {"Feature: F\nBackground:\n  Given a\nBackground:\n  Given b\n", "duplicate Background declaration"},
-      {"Feature: F\nScenario: S\n  Given a\nExamples:\n  | a |\n  | 1 |\n", "Examples outside Scenario Outline"},
-      {"Feature: F\nGiven a\n", "Step before Scenario or Background"},
-      {"Feature: F\nScenario: S\n  @bad\n  Given a\n", "tags are not allowed on steps"},
-      {"Feature: F\nScenario: S\n  \"\"\"\n  hi\n  \"\"\"\n", "DocString without a step"},
-      {"Feature: F\nScenario: S\n  Given a\n  \"\"\"\n  unclosed\n", "unclosed DocString"},
-      {"Feature: F\nScenario: S\n  | a |\n", "DataTable without a step"},
-      {"Feature: F\nScenario: S\n  Given a\n    | a |\n    | b |\n", nil},
+      { "", "missing Feature declaration" },
+      { "Background:\n  Given x\n", "Background before Feature" },
+      { "Scenario: S\n  Given x\n", "Scenario before Feature" },
+      { "Feature: F\nBackground:\n  Given a\nBackground:\n  Given b\n", "duplicate Background declaration" },
+      { "Feature: F\nScenario: S\n  Given a\nExamples:\n  | a |\n  | 1 |\n", "Examples outside Scenario Outline" },
+      { "Feature: F\nGiven a\n", "Step before Scenario or Background" },
+      { "Feature: F\nScenario: S\n  @bad\n  Given a\n", "tags are not allowed on steps" },
+      { 'Feature: F\nScenario: S\n  """\n  hi\n  """\n', "DocString without a step" },
+      { 'Feature: F\nScenario: S\n  Given a\n  """\n  unclosed\n', "unclosed DocString" },
+      { "Feature: F\nScenario: S\n  | a |\n", "DataTable without a step" },
+      { "Feature: F\nScenario: S\n  Given a\n    | a |\n    | b |\n", nil },
       {
-        "Feature: F\nScenario: S\n  Given a\n    | a |\n    \"\"\"\n    x\n    \"\"\"\n",
+        'Feature: F\nScenario: S\n  Given a\n    | a |\n    """\n    x\n    """\n',
         "Step already has an argument",
       },
       {
         "Feature: F\nScenario Outline: O\n  Given <x>\n  Examples:\n    | x | y |\n    | 1 |\n",
         "inconsistent cell count",
       },
-      {"Feature: F\n@dangling\n", "dangling tags at end of file"},
+      { "Feature: F\n@dangling\n", "dangling tags at end of file" },
     }
     for _, case in ipairs(cases) do
       local f, err = gherkin.parse(case[1], "err.feature")

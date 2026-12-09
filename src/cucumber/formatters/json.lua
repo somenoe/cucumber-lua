@@ -1,6 +1,6 @@
 local json = {}
 
-local array_mt = {__json_array = true}
+local array_mt = { __json_array = true }
 local function array(values)
   return setmetatable(values or {}, array_mt)
 end
@@ -10,18 +10,28 @@ local function slug(text)
 end
 
 local function quote(value)
-  local text, out = tostring(value), {'"'}
+  local text, out = tostring(value), { '"' }
   for i = 1, #text do
     local byte = text:byte(i)
-    if byte == 34 then out[#out + 1] = '\\"'
-    elseif byte == 92 then out[#out + 1] = '\\\\'
-    elseif byte == 8 then out[#out + 1] = '\\b'
-    elseif byte == 9 then out[#out + 1] = '\\t'
-    elseif byte == 10 then out[#out + 1] = '\\n'
-    elseif byte == 12 then out[#out + 1] = '\\f'
-    elseif byte == 13 then out[#out + 1] = '\\r'
-    elseif byte < 32 then out[#out + 1] = string.format("\\u%04x", byte)
-    else out[#out + 1] = string.char(byte) end
+    if byte == 34 then
+      out[#out + 1] = '\\"'
+    elseif byte == 92 then
+      out[#out + 1] = "\\\\"
+    elseif byte == 8 then
+      out[#out + 1] = "\\b"
+    elseif byte == 9 then
+      out[#out + 1] = "\\t"
+    elseif byte == 10 then
+      out[#out + 1] = "\\n"
+    elseif byte == 12 then
+      out[#out + 1] = "\\f"
+    elseif byte == 13 then
+      out[#out + 1] = "\\r"
+    elseif byte < 32 then
+      out[#out + 1] = string.format("\\u%04x", byte)
+    else
+      out[#out + 1] = string.char(byte)
+    end
   end
   out[#out + 1] = '"'
   return table.concat(out)
@@ -68,7 +78,7 @@ end
 local function tags(values)
   local out = array()
   for _, tag in ipairs(values or {}) do
-    out[#out + 1] = {name = tag}
+    out[#out + 1] = { name = tag }
   end
   return out
 end
@@ -111,7 +121,7 @@ local function element(feature_id, scenario)
       keyword = step.keyword or "",
       name = step.text or step.name or "",
       line = step.line,
-      result = {status = step.status or "skipped"},
+      result = { status = step.status or "skipped" },
     }
     if step.duration then
       item.result.duration = math.floor(step.duration * 1000000000 + 0.5)
@@ -123,9 +133,9 @@ local function element(feature_id, scenario)
       local where = step.match_location
       if type(where) == "table" then
         local loc = (where.file or "") .. (where.line and (":" .. tostring(where.line)) or "")
-        item.match = {location = loc}
+        item.match = { location = loc }
       else
-        item.match = {location = tostring(where)}
+        item.match = { location = tostring(where) }
       end
     else
       item.match = {}
@@ -150,7 +160,7 @@ local function element(feature_id, scenario)
         for _, cell in ipairs(row) do
           cells[#cells + 1] = cell
         end
-        item.rows[#item.rows + 1] = {cells = cells}
+        item.rows[#item.rows + 1] = { cells = cells }
       end
     end
     out.steps[#out.steps + 1] = item
@@ -159,16 +169,16 @@ local function element(feature_id, scenario)
   if scenario.before_hook_errors and #scenario.before_hook_errors > 0 then
     out.before = array()
     for _, msg in ipairs(scenario.before_hook_errors) do
-      out.before[#out.before + 1] = {result = {status = "failed", error_message = tostring(msg)}}
+      out.before[#out.before + 1] = { result = { status = "failed", error_message = tostring(msg) } }
     end
   end
   if scenario.after_hook_errors and #scenario.after_hook_errors > 0 then
     out.after = array()
     for _, msg in ipairs(scenario.after_hook_errors) do
-      out.after[#out.after + 1] = {result = {status = "failed", error_message = tostring(msg)}}
+      out.after[#out.after + 1] = { result = { status = "failed", error_message = tostring(msg) } }
     end
   elseif scenario.hook_error and (not scenario.before_hook_errors or #scenario.before_hook_errors == 0) then
-    out.after = array({{result = {status = "failed", error_message = tostring(scenario.hook_error)}}})
+    out.after = array({ { result = { status = "failed", error_message = tostring(scenario.hook_error) } } })
   end
 
   return out
@@ -195,7 +205,7 @@ function json.format(report)
       item.before = array()
       for _, message in ipairs(report.hook_errors) do
         item.before[#item.before + 1] = {
-          result = {status = "failed", error_message = tostring(message)},
+          result = { status = "failed", error_message = tostring(message) },
         }
       end
     end
@@ -215,7 +225,7 @@ function json.format(report)
     }
     for _, message in ipairs(report.hook_errors) do
       item.before[#item.before + 1] = {
-        result = {status = "failed", error_message = tostring(message)},
+        result = { status = "failed", error_message = tostring(message) },
       }
     end
     features[#features + 1] = item
