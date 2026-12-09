@@ -40,17 +40,12 @@ function progress.format(report, options)
     end
   end
 
-  local seen_errors = {}
-  for _, message in ipairs(report and report.hook_errors or {}) do
-    local text = strip_ansi(message)
-    seen_errors[text] = true
-    details[#details + 1] = "Hook error: " .. text
+  local hook_errors, other_errors = common.collect_suite_errors(report)
+  for _, message in ipairs(hook_errors) do
+    details[#details + 1] = "Hook error: " .. common.strip_ansi(message)
   end
-  for _, message in ipairs(report and report.errors or {}) do
-    local text = strip_ansi(message)
-    if not seen_errors[text] then
-      details[#details + 1] = text
-    end
+  for _, message in ipairs(other_errors) do
+    details[#details + 1] = common.strip_ansi(message)
   end
 
   local lines = {table.concat(bar)}

@@ -44,4 +44,48 @@ describe("Core foundation modules", function()
     equal(mapped[1][1], "K")
     equal(mapped:hashes()[1].K, "A")
   end)
+
+  it("supports isolated Registry instances and runner.run on_event", function()
+    local dsl = require("cucumber.dsl")
+    local gherkin = require("cucumber.gherkin")
+    local runner = require("cucumber.runner")
+
+    local reg = dsl.new_registry()
+    reg:register_step("Given", "^a local step$", function()
+      World.ok = true
+    end)
+
+    local feature = gherkin.parse([[
+Feature: Isolated
+  Scenario: Run with custom registry
+    Given a local step
+]], "isolated.feature")
+
+    local events = {}
+    local report = runner.run({
+      features = {feature},
+      registry = reg,
+      on_event = function(name)
+        events[#events + 1] = name
+      end,
+    })
+
+    equal(report.success, true)
+    equal(report.counts.scenarios.passed, 1)
+    equal(events[1], "run_started")
+    equal(events[#events], "run_finished")
+  end)
+
+  it("keeps rockspec build.modules in sync with src/", function()
+    local fs = require("cucumber.fs")
+    local rockspec_text = assert(fs.read_file("cucumber-lua-0.0-3.rockspec"))
+    local files = assert(fs.find_files("src", ".lua"))
+    for _, file in ipairs(files) do
+      local norm = fs.normalize(file)
+      assert(
+        rockspec_text:find(norm, 1, true),
+        "missing module in rockspec: " .. norm
+      )
+    end
+  end)
 end)

@@ -181,7 +181,7 @@ function json.format(report)
     local item = {
       id = feature_id,
       uri = feature.path or "",
-      keyword = "Feature",
+      keyword = feature.keyword or "Feature",
       name = feature.name or "",
       description = feature.description or "",
       line = feature.line,

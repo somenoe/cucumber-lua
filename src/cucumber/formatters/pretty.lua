@@ -61,7 +61,7 @@ function pretty.format(report, options)
     if feature.tags and #feature.tags > 0 then
       lines[#lines + 1] = common.colorize(table.concat(feature.tags, " "), "location", enabled)
     end
-    lines[#lines + 1] = "Feature: " .. (feature.name or "")
+    lines[#lines + 1] = (feature.keyword or "Feature") .. ": " .. (feature.name or "")
       .. common.location_comment(feature.path, feature.line, enabled)
     if feature.description and feature.description ~= "" then
       for line in feature.description:gmatch("[^\n]+") do
@@ -109,19 +109,12 @@ function pretty.format(report, options)
     lines[#lines + 1] = ""
   end
 
-  local seen_errors = {}
-  for _, item in ipairs(report and report.hook_errors or {}) do
-    local message = type(item) == "table" and (item.message or item.error) or item
-    if message then
-      seen_errors[tostring(message)] = true
-      lines[#lines + 1] = common.colorize("Hook error: " .. tostring(message), "failed", enabled)
-    end
+  local hook_errors, other_errors = common.collect_suite_errors(report)
+  for _, message in ipairs(hook_errors) do
+    lines[#lines + 1] = common.colorize("Hook error: " .. message, "failed", enabled)
   end
-  for _, item in ipairs(report and report.errors or {}) do
-    local message = type(item) == "table" and (item.message or item.error) or item
-    if message and not seen_errors[tostring(message)] then
-      lines[#lines + 1] = common.colorize(tostring(message), "failed", enabled)
-    end
+  for _, message in ipairs(other_errors) do
+    lines[#lines + 1] = common.colorize(message, "failed", enabled)
   end
 
   common.append_scenario_groups(lines, report and report.scenarios, function(scenario)

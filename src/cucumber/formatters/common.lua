@@ -112,4 +112,30 @@ function common.append_snippets(lines, snippets)
   end
 end
 
+function common.strip_ansi(text)
+  return tostring(text or ""):gsub("\27%[[%d;]*m", "")
+end
+
+function common.collect_suite_errors(report)
+  local hook_errors, other_errors, seen = {}, {}, {}
+  for _, item in ipairs(report and report.hook_errors or {}) do
+    local message = type(item) == "table" and (item.message or item.error) or item
+    if message then
+      local text = tostring(message)
+      seen[text] = true
+      hook_errors[#hook_errors + 1] = text
+    end
+  end
+  for _, item in ipairs(report and report.errors or {}) do
+    local message = type(item) == "table" and (item.message or item.error) or item
+    if message then
+      local text = tostring(message)
+      if not seen[text] then
+        other_errors[#other_errors + 1] = text
+      end
+    end
+  end
+  return hook_errors, other_errors
+end
+
 return common

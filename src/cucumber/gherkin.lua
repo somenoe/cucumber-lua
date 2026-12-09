@@ -239,12 +239,152 @@ local function finalize_scenarios(scenarios)
   end
 end
 
+local function handle_feature(state, kw, name, line_no)
+  if state.feature then
+    return nil, feature_error(state.path, line_no, "multiple Feature declarations")
+  end
+  state.feature = {
+    type = "feature",
+    keyword = kw,
+    name = name,
+    line = line_no,
+    path = state.path,
+    tags = state.pending_tags or {},
+    scenarios = {},
+    rules = {},
+  }
+  state.current_rule = nil
+  state.pending_tags = nil
+  state.description_target = state.feature
+  state.last_primary = nil
+  return true
+end
+
+local function handle_rule(state, kw, name, line_no)
+  if not state.feature then
+    return nil, feature_error(state.path, line_no, "Rule before Feature")
+  end
+  local rule = {
+    type = "rule",
+    keyword = kw,
+    name = name,
+    line = line_no,
+    tags = state.pending_tags or {},
+    background = nil,
+    scenarios = {},
+  }
+  state.feature.rules[#state.feature.rules + 1] = rule
+  state.current_rule = rule
+  state.current = nil
+  state.pending_tags = nil
+  state.description_target = rule
+  state.last_primary = nil
+  return true
+end
+
+local function handle_background(state, kw, name, line_no)
+  if not state.feature then
+    return nil, feature_error(state.path, line_no, "Background before Feature")
+  end
+  if state.pending_tags and #state.pending_tags > 0 then
+    return nil, feature_error(state.path, line_no, "tags are not allowed on Background")
+  end
+  local container = state.current_rule or state.feature
+  if container.background then
+    return nil, feature_error(state.path, line_no, "duplicate Background declaration")
+  end
+  if #container.scenarios > 0 then
+    return nil, feature_error(state.path, line_no, "Background must appear before Scenarios")
+  end
+  local background = {
+    type = "background",
+    keyword = kw,
+    name = name,
+    line = line_no,
+    steps = {},
+    tags = {},
+  }
+  container.background = background
+  state.current = background
+  state.description_target = background
+  state.last_primary = nil
+  return true
+end
+
+local function handle_scenario(state, kind, kw, name, line_no)
+  if not state.feature then
+    return nil, feature_error(state.path, line_no, "Scenario before Feature")
+  end
+  local scenario = {
+    type = kind,
+    keyword = kw,
+    name = name,
+    line = line_no,
+    tags = state.pending_tags or {},
+    steps = {},
+    examples = {},
+  }
+  local scenarios = state.current_rule and state.current_rule.scenarios or state.feature.scenarios
+  scenarios[#scenarios + 1] = scenario
+  state.current = scenario
+  state.pending_tags = nil
+  state.description_target = scenario
+  state.last_primary = nil
+  return true
+end
+
+local function handle_examples(state, kw, name, line_no)
+  local current = state.current
+  if not current or current.type ~= "scenario_outline" then
+    return nil, feature_error(state.path, line_no, "Examples outside Scenario Outline")
+  end
+  local examples = {
+    keyword = kw,
+    name = name,
+    line = line_no,
+    tags = state.pending_tags or {},
+    rows = {},
+  }
+  state.pending_tags = nil
+  current.examples[#current.examples + 1] = examples
+  current.current_examples = examples
+  state.description_target = examples
+  return true
+end
+
+local function handle_step(state, step_keyword, primary_group, step_text, line_no)
+  local current = state.current
+  if not current then
+    return nil, feature_error(state.path, line_no, "Step before Scenario or Background")
+  end
+  if current.current_examples then
+    return nil, feature_error(state.path, line_no, "Step not allowed after Examples")
+  end
+  if state.pending_tags and #state.pending_tags > 0 then
+    return nil, feature_error(state.path, line_no, "tags are not allowed on steps")
+  end
+  local primary = primary_group
+  if primary == "And" or primary == "But" or primary == "*" then
+    primary = state.last_primary
+  else
+    state.last_primary = primary
+  end
+  current.steps[#current.steps + 1] = {
+    keyword = step_keyword,
+    primary_keyword = primary,
+    text = step_text,
+    line = line_no,
+  }
+  state.description_target = nil
+  return true
+end
+
 function gherkin.parse(text, path)
   local lines = split_lines(text)
   local dialect = i18n.get("en")
   local seen_content = false
-  local feature, current, current_rule, pending_tags, description_target
-  local i, last_primary = 1, nil
+  local state = {path = path}
+  local i = 1
 
   while i <= #lines do
     local raw = lines[i]
@@ -268,157 +408,59 @@ function gherkin.parse(text, path)
       i = i + 1
     elseif trimmed:sub(1, 1) == "@" then
       seen_content = true
-      pending_tags = pending_tags or {}
-      append_tags(pending_tags, tags_from(trimmed))
+      state.pending_tags = state.pending_tags or {}
+      append_tags(state.pending_tags, tags_from(trimmed))
       i = i + 1
     elseif trimmed:match('^"""') or trimmed:match("^```") then
       seen_content = true
-      local next_i, err = parse_doc_string(lines, i, indent, trimmed, current, path)
+      local next_i, err = parse_doc_string(lines, i, indent, trimmed, state.current, path)
       if not next_i then return nil, err end
       i = next_i
     elseif trimmed:sub(1, 1) == "|" then
       seen_content = true
-      local next_i, clear_desc_or_err = parse_table_block(lines, i, current, path)
+      local next_i, clear_desc_or_err = parse_table_block(lines, i, state.current, path)
       if not next_i then return nil, clear_desc_or_err end
-      if clear_desc_or_err then description_target = nil end
+      if clear_desc_or_err then state.description_target = nil end
       i = next_i
     else
       seen_content = true
       local kind, kw, name = match_block_keyword(trimmed, dialect)
+      local ok, err
       if kind == "feature" then
-        if feature then
-          return nil, feature_error(path, line_no, "multiple Feature declarations")
-        end
-        feature = {
-          type = "feature",
-          keyword = kw,
-          name = name,
-          line = line_no,
-          path = path,
-          tags = pending_tags or {},
-          scenarios = {},
-          rules = {},
-        }
-        current_rule, pending_tags, description_target, last_primary = nil, nil, feature, nil
-        i = i + 1
+        ok, err = handle_feature(state, kw, name, line_no)
       elseif kind == "rule" then
-        if not feature then
-          return nil, feature_error(path, line_no, "Rule before Feature")
-        end
-        local rule = {
-          type = "rule",
-          keyword = kw,
-          name = name,
-          line = line_no,
-          tags = pending_tags or {},
-          background = nil,
-          scenarios = {},
-        }
-        feature.rules[#feature.rules + 1] = rule
-        current_rule, current, pending_tags, description_target, last_primary = rule, nil, nil, rule, nil
-        i = i + 1
+        ok, err = handle_rule(state, kw, name, line_no)
       elseif kind == "background" then
-        if not feature then
-          return nil, feature_error(path, line_no, "Background before Feature")
-        end
-        if pending_tags and #pending_tags > 0 then
-          return nil, feature_error(path, line_no, "tags are not allowed on Background")
-        end
-        local container = current_rule or feature
-        if container.background then
-          return nil, feature_error(path, line_no, "duplicate Background declaration")
-        end
-        if #container.scenarios > 0 then
-          return nil, feature_error(path, line_no, "Background must appear before Scenarios")
-        end
-        local background = {
-          type = "background",
-          keyword = kw,
-          name = name,
-          line = line_no,
-          steps = {},
-          tags = {},
-        }
-        container.background = background
-        current, description_target, last_primary = background, background, nil
-        i = i + 1
+        ok, err = handle_background(state, kw, name, line_no)
       elseif kind == "scenario_outline" or kind == "scenario" then
-        if not feature then
-          return nil, feature_error(path, line_no, "Scenario before Feature")
-        end
-        current = {
-          type = kind,
-          keyword = kw,
-          name = name,
-          line = line_no,
-          tags = pending_tags or {},
-          steps = {},
-          examples = {},
-        }
-        local scenarios = current_rule and current_rule.scenarios or feature.scenarios
-        scenarios[#scenarios + 1] = current
-        pending_tags, description_target, last_primary = nil, current, nil
-        i = i + 1
+        ok, err = handle_scenario(state, kind, kw, name, line_no)
       elseif kind == "examples" then
-        if not current or current.type ~= "scenario_outline" then
-          return nil, feature_error(path, line_no, "Examples outside Scenario Outline")
-        end
-        local examples = {
-          keyword = kw,
-          name = name,
-          line = line_no,
-          tags = pending_tags or {},
-          rows = {},
-        }
-        pending_tags = nil
-        current.examples[#current.examples + 1] = examples
-        current.current_examples = examples
-        description_target = examples
-        i = i + 1
+        ok, err = handle_examples(state, kw, name, line_no)
       else
         local step_keyword, primary_group, step_text = match_step_keyword(trimmed, dialect)
         if step_keyword then
-          if not current then
-            return nil, feature_error(path, line_no, "Step before Scenario or Background")
-          end
-          if current.current_examples then
-            return nil, feature_error(path, line_no, "Step not allowed after Examples")
-          end
-          if pending_tags and #pending_tags > 0 then
-            return nil, feature_error(path, line_no, "tags are not allowed on steps")
-          end
-          local primary = primary_group
-          if primary == "And" or primary == "But" or primary == "*" then
-            primary = last_primary
-          else
-            last_primary = primary
-          end
-          current.steps[#current.steps + 1] = {
-            keyword = step_keyword,
-            primary_keyword = primary,
-            text = step_text,
-            line = line_no,
-          }
-          description_target = nil
-          i = i + 1
-        elseif description_target then
-          if pending_tags and #pending_tags > 0 then
+          ok, err = handle_step(state, step_keyword, primary_group, step_text, line_no)
+        elseif state.description_target then
+          if state.pending_tags and #state.pending_tags > 0 then
             return nil, feature_error(path, line_no, "unexpected line after tags: " .. trimmed)
           end
-          local old = description_target.description or ""
-          description_target.description = old == "" and trimmed or (old .. "\n" .. trimmed)
-          i = i + 1
+          local old = state.description_target.description or ""
+          state.description_target.description = old == "" and trimmed or (old .. "\n" .. trimmed)
+          ok = true
         else
           return nil, feature_error(path, line_no, "unexpected line: " .. trimmed)
         end
       end
+      if not ok then return nil, err end
+      i = i + 1
     end
   end
 
+  local feature = state.feature
   if not feature then
     return nil, feature_error(path, 1, "missing Feature declaration")
   end
-  if pending_tags and #pending_tags > 0 then
+  if state.pending_tags and #state.pending_tags > 0 then
     return nil, feature_error(path, #lines, "dangling tags at end of file")
   end
 

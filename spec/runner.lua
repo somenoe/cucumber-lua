@@ -1,4 +1,4 @@
-package.path = "./src/?.lua;./spec/?.lua;" .. package.path
+package.path = "./src/?.lua;./spec/support/?.lua;./spec/?.lua;" .. package.path
 local spec = require("dsl")
 
 local fs = require("cucumber.fs")

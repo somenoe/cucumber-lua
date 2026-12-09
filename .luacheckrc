@@ -1,32 +1,20 @@
 std = "lua51+lua52+lua53+lua54+luajit"
 max_line_length = 120
 unused_args = false
-exclude_files = {"spec/inspect.lua"}
+exclude_files = {"spec/support/inspect.lua"}
 
-files["spec/**"] = {
-  globals = {
-    "describe", "it", "equal", "fail",
-    "Given", "When", "Then", "And", "But",
-    "Before", "After", "BeforeAll", "AfterAll",
-    "BeforeStep", "AfterStep", "Around", "Pending", "World",
-    "ParameterType", "DefineStep", "SetWorldConstructor"
-  }
+local DSL_GLOBALS = {
+  "Given", "When", "Then", "And", "But",
+  "Before", "After", "BeforeAll", "AfterAll",
+  "BeforeStep", "AfterStep", "Around", "Pending", "World",
+  "ParameterType", "DefineStep", "SetWorldConstructor",
 }
 
-files["features/step_definitions/**"] = {
-  globals = {
-    "Given", "When", "Then", "And", "But",
-    "Before", "After", "BeforeAll", "AfterAll",
-    "BeforeStep", "AfterStep", "Around", "Pending", "World",
-    "ParameterType", "DefineStep", "SetWorldConstructor"
-  }
-}
+local SPEC_GLOBALS = {"describe", "it", "equal", "fail"}
+for _, name in ipairs(DSL_GLOBALS) do
+  SPEC_GLOBALS[#SPEC_GLOBALS + 1] = name
+end
 
-files["examples/**"] = {
-  globals = {
-    "Given", "When", "Then", "And", "But",
-    "Before", "After", "BeforeAll", "AfterAll",
-    "BeforeStep", "AfterStep", "Around", "Pending", "World",
-    "ParameterType", "DefineStep", "SetWorldConstructor"
-  }
-}
+files["spec/**"] = {globals = SPEC_GLOBALS}
+files["features/step_definitions/**"] = {globals = DSL_GLOBALS}
+files["examples/**"] = {globals = DSL_GLOBALS}
