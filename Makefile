@@ -4,6 +4,9 @@ test:
 lint:
 	luacheck src spec bin/cucumber-lua examples
 
+format:
+	stylua src spec examples features bin/cucumber-lua
+
 cucumber features:
 	lua bin/cucumber-lua
 
@@ -21,4 +24,4 @@ ci:
 ci-all:
 	act -j test -P ubuntu-slim=catthehacker/ubuntu:act-latest
 
-.PHONY: test lint cucumber features example install ci ci-all
+.PHONY: test lint format cucumber features example install ci ci-all
