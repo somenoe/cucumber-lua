@@ -15,7 +15,7 @@ luarocks install somenoe/cucumber-lua
 Or build from a local checkout:
 
 ```sh
-luarocks make cucumber-lua-0.1.0-1.rockspec
+luarocks make cucumber-lua-0.1.1-1.rockspec
 ```
 
 `luafilesystem` is optional and improves filesystem discovery; the runner has a shell-based fallback when it is unavailable.

@@ -29,10 +29,10 @@ jobs:
         run: make lint
 
       - name: Run unit specs
-        run: make test
+        run: make test-unit
 
       - name: Run self-hosted features
-        run: make cucumber
+        run: make test-e2e
 
-      - name: Run calculator example
-        run: make example
+      - name: Run example features
+        run: make test-examples

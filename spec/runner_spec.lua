@@ -345,9 +345,18 @@ Feature: Rules and states
       trace[#trace + 1] = "BeforeAll"
     end, "BeforeAll")
     registry:register_hook("around", nil, function(_, block)
-      trace[#trace + 1] = "Around entry"
+      trace[#trace + 1] = "Outer Around entry"
       block()
-      trace[#trace + 1] = "Around exit"
+      trace[#trace + 1] = "Outer Around calls again"
+      block()
+      trace[#trace + 1] = "Outer Around exit"
+    end)
+    registry:register_hook("around", nil, function(_, block)
+      trace[#trace + 1] = "Inner Around entry"
+      block()
+      trace[#trace + 1] = "Inner Around calls again"
+      block()
+      trace[#trace + 1] = "Inner Around exit"
     end)
     registry:register_hook("after", nil, function()
       trace[#trace + 1] = "After"
@@ -388,7 +397,11 @@ Feature: Rules and states
     equal(ok, false)
     equal(err, callback_error)
     equal(restored_world, prior_world)
-    equal(table.concat(trace, ","), "BeforeAll,Around entry,first step,AfterStep,callback,After,Around exit,AfterAll")
+    equal(
+      table.concat(trace, ","),
+      "BeforeAll,Outer Around entry,Inner Around entry,first step,AfterStep,callback,After,"
+        .. "Inner Around calls again,Inner Around exit,Outer Around calls again,Outer Around exit,AfterAll"
+    )
   end)
 
   it("stops at scenario and run observer event failures", function()

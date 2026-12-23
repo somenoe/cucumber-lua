@@ -246,7 +246,7 @@ local function execute_step(ctx, step, section)
   return ctx.emit("step_finished", record)
 end
 
-local function wrap_around_hooks(reg, scenario, world, result, body)
+local function wrap_around_hooks(reg, scenario, world, result, body, event_failure)
   local matching_around = {}
   for _, hook in ipairs(reg.around or {}) do
     if hook_matches(hook, scenario.tags) then
@@ -258,6 +258,9 @@ local function wrap_around_hooks(reg, scenario, world, result, body)
     local hook = matching_around[i]
     local next_fn = chain
     chain = function()
+      if event_failure() then
+        return
+      end
       local ok, err = pcall(hook.fn, world, next_fn, scenario_info_of(result))
       if not ok then
         local msg = failure_message(err)
@@ -270,7 +273,7 @@ local function wrap_around_hooks(reg, scenario, world, result, body)
   return chain
 end
 
-local function run_scenario_once(reg, feature, scenario, opts, skip_execution, emit)
+local function run_scenario_once(reg, feature, scenario, opts, skip_execution, emit, event_failure)
   local result = {
     name = scenario.name,
     keyword = scenario.keyword,
@@ -296,6 +299,9 @@ local function run_scenario_once(reg, feature, scenario, opts, skip_execution, e
   _G.World = world
 
   local function execute_body()
+    if event_failure() then
+      return
+    end
     local before_ok, before_err = world_ok, world_err
     if before_ok and not opts.dry_run and not skip_execution then
       before_ok, before_err = run_hooks(reg.before, scenario.tags, world, scenario_info_of(result))
@@ -367,7 +373,7 @@ local function run_scenario_once(reg, feature, scenario, opts, skip_execution, e
   end
 
   local chain = (opts.dry_run or skip_execution) and execute_body
-    or wrap_around_hooks(reg, scenario, world, result, execute_body)
+    or wrap_around_hooks(reg, scenario, world, result, execute_body, event_failure)
 
   chain()
   _G.World = prev_world
@@ -436,7 +442,7 @@ function runner.run(opts)
     local result, attempt_snippets
     local max_attempts = (opts.dry_run or not suite_ok) and 1 or (retries + 1)
     for attempt = 1, max_attempts do
-      result, attempt_snippets = run_scenario_once(reg, feature, item.scenario, opts, not suite_ok, emit)
+      result, attempt_snippets = run_scenario_once(reg, feature, item.scenario, opts, not suite_ok, emit, event_failure)
       result.attempts = attempt
       local callback_failed = event_failure()
       if callback_failed then
