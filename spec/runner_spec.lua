@@ -365,10 +365,12 @@ Feature: Rules and states
     registry:register_step("Given", "second", function()
       trace[#trace + 1] = "second step"
     end)
-    local feature = assert(gherkin.parse(
-      "Feature: Observer\nScenario: First\n Given first\n And second\nScenario: Second\n Given first\n",
-      "observer.feature"
-    ))
+    local feature = assert(
+      gherkin.parse(
+        "Feature: Observer\nScenario: First\n Given first\n And second\nScenario: Second\n Given first\n",
+        "observer.feature"
+      )
+    )
     local callback_error = {}
     local ok, err = pcall(runner.run, {
       features = { feature },
