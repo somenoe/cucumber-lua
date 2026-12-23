@@ -174,9 +174,13 @@ function dsl.registry()
   return registry
 end
 
+local function set_registry(value)
+  registry = value
+  dsl._registry = value
+end
+
 function dsl.reset()
-  registry = dsl.new_registry()
-  dsl._registry = registry
+  set_registry(dsl.new_registry())
 end
 
 dsl._registry = registry
@@ -202,18 +206,34 @@ local GLOBAL_NAMES = {
 
 local saved_globals = nil
 
-function dsl.install_globals()
-  if not saved_globals then
-    saved_globals = {}
-    for _, name in ipairs(GLOBAL_NAMES) do
-      saved_globals[name] = _G[name]
-    end
-    saved_globals.World = _G.World
+local function snapshot_globals()
+  local snapshot = {}
+  for _, name in ipairs(GLOBAL_NAMES) do
+    snapshot[name] = _G[name]
   end
+  snapshot.World = _G.World
+  return snapshot
+end
+
+local function assign_globals(world)
   for _, name in ipairs(GLOBAL_NAMES) do
     _G[name] = dsl[name]
   end
-  _G.World = {}
+  _G.World = world
+end
+
+local function restore_globals(snapshot)
+  for _, name in ipairs(GLOBAL_NAMES) do
+    _G[name] = snapshot[name]
+  end
+  _G.World = snapshot.World
+end
+
+function dsl.install_globals()
+  if not saved_globals then
+    saved_globals = snapshot_globals()
+  end
+  assign_globals({})
   return dsl
 end
 
@@ -221,12 +241,26 @@ function dsl.uninstall_globals()
   if not saved_globals then
     return dsl
   end
-  for _, name in ipairs(GLOBAL_NAMES) do
-    _G[name] = saved_globals[name]
-  end
-  _G.World = saved_globals.World
+  restore_globals(saved_globals)
   saved_globals = nil
   return dsl
+end
+
+function dsl.with_isolated_globals(fn, ...)
+  local prior_registry = registry
+  local prior_globals = snapshot_globals()
+  local prior_saved_globals = saved_globals
+  saved_globals = nil
+  dsl.reset()
+  assign_globals({})
+  local ok, report, err = pcall(fn, ...)
+  set_registry(prior_registry)
+  restore_globals(prior_globals)
+  saved_globals = prior_saved_globals
+  if not ok then
+    error(report, 0)
+  end
+  return report, err
 end
 
 function dsl.resolve(step)

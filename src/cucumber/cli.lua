@@ -24,8 +24,6 @@ local function execute_suite(opts)
   end
 
   local requires = #opts.requires > 0 and opts.requires or loader.default_require_paths(raw_paths)
-  dsl.reset()
-  dsl.install_globals()
   local loaded, load_error = loader.load_files(requires)
   if not loaded then
     return nil, load_error
@@ -109,8 +107,7 @@ function cli.main(args)
     end
   end
 
-  local report, suite_err = execute_suite(opts)
-  dsl.uninstall_globals()
+  local report, suite_err = dsl.with_isolated_globals(execute_suite, opts)
   if not report then
     return fail_cli(suite_err)
   end

@@ -131,4 +131,64 @@ describe("Command-line options", function()
     equal(cli.main({ "--dry-run", "--no-color", "-f", "summary", "features/cucumber_lua.feature" }), 0)
     equal(cli.main({ "--strict", "-n", "Report a pending step", "features/cucumber_lua.feature" }), 1)
   end)
+
+  it("preserves caller DSL state across CLI success and errors", function()
+    local dsl = require("cucumber.dsl")
+    local formatter = require("cucumber.formatter")
+    local ok, err = pcall(function()
+      dsl.with_isolated_globals(function()
+        local pre_install_given = _G.Given
+        local pre_install_world = _G.World
+        dsl.install_globals()
+        local caller_registry = dsl.registry()
+        caller_registry:register_step("Given", "caller step", function() end)
+        local given_sentinel = function() end
+        local world_sentinel = { caller = true }
+        _G.Given = given_sentinel
+        _G.World = world_sentinel
+
+        local action_ok, action_err = pcall(function()
+          local function assert_caller_state()
+            equal(_G.Given, given_sentinel)
+            equal(_G.World, world_sentinel)
+            equal(dsl.registry(), caller_registry)
+            equal(dsl._registry, caller_registry)
+            equal(caller_registry:resolve({ text = "caller step" }), "matched")
+          end
+
+          equal(cli.main({ "--dry-run", "-n", "Run passing steps", "features/cucumber_lua.feature" }), 0)
+          assert_caller_state()
+          equal(cli.main({ "--dry-run", "missing-cli-feature.feature" }), 1)
+          assert_caller_state()
+
+          local callback_error = {}
+          formatter.register("caller-throwing-formatter-unique", {
+            format = function()
+              error(callback_error, 0)
+            end,
+          })
+          local thrown, thrown_error = pcall(cli.main, {
+            "--format",
+            "caller-throwing-formatter-unique",
+            "--dry-run",
+            "-n",
+            "Run passing steps",
+            "features/cucumber_lua.feature",
+          })
+          equal(thrown, false)
+          equal(thrown_error, callback_error)
+          assert_caller_state()
+        end)
+        dsl.uninstall_globals()
+        if not action_ok then
+          error(action_err, 0)
+        end
+        equal(_G.Given, pre_install_given)
+        equal(_G.World, pre_install_world)
+      end)
+    end)
+    if not ok then
+      error(err, 0)
+    end
+  end)
 end)

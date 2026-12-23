@@ -145,9 +145,26 @@ local function format_ambiguous_locations(matches)
   return "Ambiguous step definition: " .. table.concat(names, ", ")
 end
 
-local function emit(opts, event_name, payload)
-  if opts.on_event then
-    opts.on_event(event_name, payload)
+local function create_emitter(opts)
+  local callback = opts.on_event
+  local event_failed, event_error = false, nil
+  local function emit(event_name, payload)
+    if event_failed then
+      return false
+    end
+    if callback == nil then
+      return true
+    end
+    local ok, err = pcall(callback, event_name, payload)
+    if not ok then
+      event_failed = true
+      event_error = err
+      return false
+    end
+    return true
+  end
+  return emit, function()
+    return event_failed, event_error
   end
 end
 
@@ -163,8 +180,7 @@ local function execute_step(ctx, step, section)
   if ctx.skip_execution or (ctx.failed and not ctx.opts.dry_run) then
     record.status = "skipped"
     record.duration = 0
-    emit(ctx.opts, "step_finished", record)
-    return
+    return ctx.emit("step_finished", record)
   end
 
   local started = os.clock()
@@ -227,7 +243,7 @@ local function execute_step(ctx, step, section)
     end
   end
   record.duration = os.clock() - started
-  emit(ctx.opts, "step_finished", record)
+  return ctx.emit("step_finished", record)
 end
 
 local function wrap_around_hooks(reg, scenario, world, result, body)
@@ -254,7 +270,7 @@ local function wrap_around_hooks(reg, scenario, world, result, body)
   return chain
 end
 
-local function run_scenario_once(reg, feature, scenario, opts, skip_execution)
+local function run_scenario_once(reg, feature, scenario, opts, skip_execution, emit)
   local result = {
     name = scenario.name,
     keyword = scenario.keyword,
@@ -287,6 +303,7 @@ local function run_scenario_once(reg, feature, scenario, opts, skip_execution)
     local ctx = {
       reg = reg,
       opts = opts,
+      emit = emit,
       snippets = attempt_snippets,
       scenario = scenario,
       world = world,
@@ -304,18 +321,29 @@ local function run_scenario_once(reg, feature, scenario, opts, skip_execution)
       result.hook_error = append_error(result.hook_error, msg)
     end
 
+    local function execute_section(steps, section)
+      for _, step in ipairs(steps or {}) do
+        if not execute_step(ctx, step, section) then
+          return false
+        end
+      end
+      return true
+    end
+
+    local sections_ok = true
     if feature.background then
-      for _, step in ipairs(feature.background.steps or {}) do
-        execute_step(ctx, step, "background")
-      end
+      sections_ok = execute_section(feature.background.steps, "background")
     end
-    if scenario.rule and scenario.rule.background then
-      for _, step in ipairs(scenario.rule.background.steps or {}) do
-        execute_step(ctx, step, "rule_background")
-      end
+    if sections_ok and scenario.rule and scenario.rule.background then
+      sections_ok = execute_section(scenario.rule.background.steps, "rule_background")
     end
-    for _, step in ipairs(scenario.steps or {}) do
-      execute_step(ctx, step, "scenario")
+    if sections_ok then
+      sections_ok = execute_section(scenario.steps, "scenario")
+    end
+
+    if not sections_ok and not skip_execution and not opts.dry_run then
+      ctx.failed = true
+      result.status = "failed"
     end
 
     if skip_execution then
@@ -370,8 +398,12 @@ function runner.run(opts)
   }
   local started = os.clock()
   local suite_ok = true
+  local emit, event_failure = create_emitter(opts)
 
-  emit(opts, "run_started", { seed = compiled.seed })
+  if not emit("run_started", { seed = compiled.seed }) then
+    local _, event_error = event_failure()
+    error(event_error, 0)
+  end
 
   if not opts.dry_run then
     for _, hook in ipairs(reg.before_all or {}) do
@@ -393,15 +425,23 @@ function runner.run(opts)
     if not emitted_features[feature_result] then
       emitted_features[feature_result] = true
       report.features[#report.features + 1] = feature_result
-      emit(opts, "feature_started", feature_result)
+      if not emit("feature_started", feature_result) then
+        break
+      end
     end
 
-    emit(opts, "scenario_started", item.scenario)
+    if not emit("scenario_started", item.scenario) then
+      break
+    end
     local result, attempt_snippets
     local max_attempts = (opts.dry_run or not suite_ok) and 1 or (retries + 1)
     for attempt = 1, max_attempts do
-      result, attempt_snippets = run_scenario_once(reg, feature, item.scenario, opts, not suite_ok)
+      result, attempt_snippets = run_scenario_once(reg, feature, item.scenario, opts, not suite_ok, emit)
       result.attempts = attempt
+      local callback_failed = event_failure()
+      if callback_failed then
+        break
+      end
       if result.status ~= "failed" then
         break
       end
@@ -412,7 +452,9 @@ function runner.run(opts)
     end
     report.scenarios[#report.scenarios + 1] = result
     feature_result.scenarios[#feature_result.scenarios + 1] = result
-    emit(opts, "scenario_finished", result)
+    if not emit("scenario_finished", result) then
+      break
+    end
 
     if opts.fail_fast and status.is_failure(result.status, opts.strict) then
       break
@@ -421,6 +463,11 @@ function runner.run(opts)
 
   if not opts.dry_run then
     run_suite_hooks(reg.after_all, report)
+  end
+
+  local callback_failed, callback_error = event_failure()
+  if callback_failed then
+    error(callback_error, 0)
   end
 
   for _, scenario in ipairs(report.scenarios) do
@@ -437,7 +484,10 @@ function runner.run(opts)
     and report.counts.scenarios.ambiguous == 0
     and (not opts.strict or (report.counts.scenarios.undefined == 0 and report.counts.scenarios.pending == 0))
 
-  emit(opts, "run_finished", report)
+  if not emit("run_finished", report) then
+    local _, event_error = event_failure()
+    error(event_error, 0)
+  end
   return report
 end
 

@@ -334,4 +334,126 @@ Feature: Rules and states
     equal(r3.scenarios[1].status, "failed")
     assert(r3.scenarios[1].before_hook_errors[1]:match("world init failed"))
   end)
+
+  it("stops and rethrows observer failures after teardown", function()
+    local registry = dsl.new_registry()
+    local trace = {}
+    local prior_world = { sentinel = true }
+    local original_world = _G.World
+    _G.World = prior_world
+    registry:register_suite_hook("before_all", function()
+      trace[#trace + 1] = "BeforeAll"
+    end, "BeforeAll")
+    registry:register_hook("around", nil, function(_, block)
+      trace[#trace + 1] = "Around entry"
+      block()
+      trace[#trace + 1] = "Around exit"
+    end)
+    registry:register_hook("after", nil, function()
+      trace[#trace + 1] = "After"
+    end)
+    registry:register_hook("after_step", nil, function()
+      trace[#trace + 1] = "AfterStep"
+    end)
+    registry:register_suite_hook("after_all", function()
+      trace[#trace + 1] = "AfterAll"
+      error("after all must not win")
+    end, "AfterAll")
+    registry:register_step("Given", "first", function()
+      trace[#trace + 1] = "first step"
+    end)
+    registry:register_step("Given", "second", function()
+      trace[#trace + 1] = "second step"
+    end)
+    local feature = assert(gherkin.parse(
+      "Feature: Observer\nScenario: First\n Given first\n And second\nScenario: Second\n Given first\n",
+      "observer.feature"
+    ))
+    local callback_error = {}
+    local ok, err = pcall(runner.run, {
+      features = { feature },
+      registry = registry,
+      retry = 2,
+      on_event = function(event_name)
+        if event_name == "step_finished" then
+          trace[#trace + 1] = "callback"
+          error(callback_error, 0)
+        end
+      end,
+    })
+    local restored_world = _G.World
+    _G.World = original_world
+    equal(ok, false)
+    equal(err, callback_error)
+    equal(restored_world, prior_world)
+    equal(table.concat(trace, ","), "BeforeAll,Around entry,first step,AfterStep,callback,After,Around exit,AfterAll")
+  end)
+
+  it("stops at scenario and run observer event failures", function()
+    local feature = assert(gherkin.parse("Feature: Observer\nScenario: One\n Given step\nScenario: Two\n Given step\n"))
+    local target_events = { "run_started", "feature_started", "scenario_started", "scenario_finished", "run_finished" }
+    for _, target_event in ipairs(target_events) do
+      local registry = dsl.new_registry()
+      registry:register_step("Given", "step", function() end)
+      local after_all = 0
+      registry:register_suite_hook("after_all", function()
+        after_all = after_all + 1
+      end, "AfterAll")
+      local callback_error = {}
+      local seen = {}
+      local ok, err = pcall(runner.run, {
+        features = { feature },
+        registry = registry,
+        on_event = function(event_name)
+          seen[#seen + 1] = event_name
+          if event_name == target_event then
+            error(callback_error, 0)
+          end
+        end,
+      })
+      equal(ok, false)
+      equal(err, callback_error)
+      equal(seen[#seen], target_event)
+      equal(after_all, target_event == "run_started" and 0 or 1)
+    end
+  end)
+
+  it("restores World and propagates dry-run step observer failures without hooks", function()
+    local registry = dsl.new_registry()
+    local prior_world = { dry = true }
+    local original_world = _G.World
+    _G.World = prior_world
+    local body, hooks = 0, 0
+    registry:register_step("Given", "step", function()
+      body = body + 1
+    end)
+    registry:register_hook("before", nil, function()
+      hooks = hooks + 1
+    end)
+    registry:register_hook("after", nil, function()
+      hooks = hooks + 1
+    end)
+    registry:register_suite_hook("before_all", function()
+      hooks = hooks + 1
+    end, "BeforeAll")
+    local feature = assert(gherkin.parse("Feature: Dry observer\nScenario: One\n Given step\n"))
+    local callback_error = {}
+    local ok, err = pcall(runner.run, {
+      features = { feature },
+      registry = registry,
+      dry_run = true,
+      on_event = function(event_name)
+        if event_name == "step_finished" then
+          error(callback_error, 0)
+        end
+      end,
+    })
+    local restored_world = _G.World
+    _G.World = original_world
+    equal(ok, false)
+    equal(err, callback_error)
+    equal(restored_world, prior_world)
+    equal(body, 0)
+    equal(hooks, 0)
+  end)
 end)
