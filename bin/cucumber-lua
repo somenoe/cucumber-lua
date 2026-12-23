@@ -3,13 +3,13 @@
 local script = arg and arg[0] or ""
 local dir = script:match("^(.*)[/\\][^/\\]+$")
 if dir and dir ~= "" then
-  local root = dir == "bin" and "." or dir:gsub("[/\\]bin$", "")
-  if root == dir then
-    root = dir .. "/.."
-  end
-  package.path = package.path .. ";" .. root .. "/src/?.lua;" .. root .. "/src/?/init.lua"
+	local root = dir == "bin" and "." or dir:gsub("[/\\]bin$", "")
+	if root == dir then
+		root = dir .. "/.."
+	end
+	package.path = package.path .. ";" .. root .. "/src/?.lua;" .. root .. "/src/?/init.lua"
 else
-  package.path = package.path .. ";./src/?.lua;./src/?/init.lua"
+	package.path = package.path .. ";./src/?.lua;./src/?/init.lua"
 end
 
 local status = require("cucumber.cli").main(arg or {})

@@ -4,8 +4,8 @@ local spec = require("dsl")
 local fs = require("cucumber.fs")
 local files = assert(fs.find_files("./spec", "_spec.lua"))
 for _, file in ipairs(files) do
-  local module = file:gsub("^%./spec/", ""):gsub("%.lua$", ""):gsub("/", ".")
-  require(module)
+	local module = file:gsub("^%./spec/", ""):gsub("%.lua$", ""):gsub("/", ".")
+	require(module)
 end
 
 print("")
@@ -15,5 +15,5 @@ local fails = spec.print_summary()
 print("")
 
 if fails > 0 then
-  os.exit(1)
+	os.exit(1)
 end
