@@ -1,11 +1,12 @@
 .DEFAULT_GOAL := help
 
 LUA ?= lua
+LUAC ?= luac
 STYLUA ?= stylua
 LUACHECK ?= luacheck
 LUA_LS ?= lua-language-server
 
-.PHONY: help check typecheck test lint format cucumber example install ci ci-all
+.PHONY: help check typecheck compile test test-unit test-e2e test-examples lint format install ci ci-all
 
 ## List available targets
 help:
@@ -22,18 +23,29 @@ awk \
 endef
 
 
-## Check formatting, types, lint, specs, features, and examples
-check:
-	$(STYLUA) --check src spec examples features bin/cucumber-lua
-	+$(MAKE) typecheck lint test cucumber example
+## Format and check types, compile, and lint
+check: format
+	+$(MAKE) typecheck compile lint
 
 ## Type-check source, specs, features, and examples
 typecheck:
 	@mkdir -p tmp/luals-log
 	$(LUA_LS) --check . --checklevel=Warning --logpath=tmp/luals-log
 
-## Run the Lua spec suite
+## Compile-check Lua files for syntax errors
+compile:
+	$(LUAC) -p $(shell find src spec examples features -type f -name '*.lua') bin/cucumber-lua
+
+
+## List available test targets
 test:
+	@printf 'Available test targets:\n'
+	@printf '  test-unit      Lua spec suite\n'
+	@printf '  test-e2e       Project Cucumber feature suite\n'
+	@printf '  test-examples  Example feature suites\n'
+
+## Run the Lua spec suite
+test-unit:
 	$(LUA) spec/runner.lua
 
 ## Lint source, specs, CLI, and examples
@@ -44,12 +56,12 @@ lint:
 format:
 	$(STYLUA) src spec examples features bin/cucumber-lua
 
-## Run the Cucumber feature suite
-cucumber:
+## Run the project Cucumber feature suite
+test-e2e:
 	$(LUA) bin/cucumber-lua
 
 ## Run the example feature suites
-example:
+test-examples:
 	$(LUA) -e 'package.path = "examples/calculator/?.lua;" .. package.path' bin/cucumber-lua -r examples/calculator/features/step_definitions examples/calculator/features/addition.feature
 	$(LUA) -e 'package.path = "examples/shopping_cart/?.lua;" .. package.path' bin/cucumber-lua --strict examples/shopping_cart/features
 ## Install Lua development dependencies
