@@ -5,6 +5,7 @@ LUAC ?= luac
 STYLUA ?= stylua
 LUACHECK ?= luacheck
 LUA_LS ?= lua-language-server
+LUA_LS_THREADS ?= $(shell cores=$$(nproc); echo $$((cores / 2 + (cores == 1))))
 
 .PHONY: help check typecheck compile test test-unit test-e2e test-examples lint format install ci ci-all
 
@@ -25,16 +26,16 @@ endef
 
 ## Format and check types, compile, and lint
 check: format
-	+$(MAKE) typecheck compile lint
+	+@$(MAKE) --no-print-directory typecheck compile lint
 
 ## Type-check source, specs, features, and examples
 typecheck:
 	@mkdir -p tmp/luals-log
-	$(LUA_LS) --check . --checklevel=Warning --logpath=tmp/luals-log
+	@$(LUA_LS) --check . --checklevel=Warning --logpath=tmp/luals-log --num_threads=$(LUA_LS_THREADS)
 
 ## Compile-check Lua files for syntax errors
 compile:
-	$(LUAC) -p $(shell find src spec examples features -type f -name '*.lua') bin/cucumber-lua
+	@$(LUAC) -p $(shell find src spec examples features -type f -name '*.lua') bin/cucumber-lua
 
 
 ## List available test targets
@@ -50,11 +51,11 @@ test-unit:
 
 ## Lint source, specs, CLI, and examples
 lint:
-	$(LUACHECK) src spec bin/cucumber-lua examples
+	@$(LUACHECK) --quiet src spec bin/cucumber-lua examples
 
 ## Format Lua source, specs, examples, and features
 format:
-	$(STYLUA) src spec examples features bin/cucumber-lua
+	@$(STYLUA) src spec examples features bin/cucumber-lua
 
 ## Run the project Cucumber feature suite
 test-e2e:
