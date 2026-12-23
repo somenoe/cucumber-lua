@@ -379,6 +379,9 @@ local function handle_step(state, step_keyword, primary_group, step_text, line_n
   return true
 end
 
+---@param text string
+---@param path? string
+---@return table?, string?
 function gherkin.parse(text, path)
   local lines = split_lines(text)
   local dialect = i18n.get("en")
@@ -422,7 +425,7 @@ function gherkin.parse(text, path)
       seen_content = true
       local next_i, clear_desc_or_err = parse_table_block(lines, i, state.current, path)
       if not next_i then
-        return nil, clear_desc_or_err
+        return nil, tostring(clear_desc_or_err)
       end
       if clear_desc_or_err then
         state.description_target = nil

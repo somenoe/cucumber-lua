@@ -76,7 +76,7 @@ function loader.load_files(paths)
       return nil, err
     end
     for _, file in ipairs(files) do
-      local norm = fs.normalize(file)
+      local norm = assert(fs.normalize(file))
       if not loaded_seen[norm] then
         loaded_seen[norm] = true
         local ok, load_error = pcall(dofile, file)
@@ -94,7 +94,7 @@ function loader.default_require_paths(paths)
   local function add_root(root)
     for _, sub in ipairs({ "support", "step_definitions" }) do
       local candidate = fs.join(root, sub)
-      local norm = fs.normalize(candidate)
+      local norm = assert(fs.normalize(candidate))
       if not seen[norm] and (fs.is_dir(candidate) or fs.is_file(candidate)) then
         seen[norm] = true
         candidates[#candidates + 1] = candidate
@@ -107,7 +107,8 @@ function loader.default_require_paths(paths)
     if fs.is_dir(path) then
       add_root(path)
     elseif fs.is_file(path) then
-      local dir = fs.normalize(path):match("^(.*)/[^/]+$")
+      local normalized = assert(fs.normalize(path))
+      local dir = normalized:match("^(.*)/[^/]+$")
       if dir and dir ~= "" then
         add_root(dir)
       end
@@ -124,7 +125,7 @@ function loader.feature_files(paths)
   for _, original in ipairs(paths) do
     local path = loader.split_lines(original)
     if fs.is_file(path) then
-      local norm = fs.normalize(path)
+      local norm = assert(fs.normalize(path))
       if path:match("%.feature$") and not seen[norm] then
         files[#files + 1] = path
         seen[norm] = true
@@ -137,7 +138,7 @@ function loader.feature_files(paths)
         return nil, err
       end
       for _, file in ipairs(found) do
-        local norm = fs.normalize(file)
+        local norm = assert(fs.normalize(file))
         if not seen[norm] then
           files[#files + 1] = file
           seen[norm] = true
@@ -155,7 +156,7 @@ function loader.collect_line_filters(raw_paths)
   local line_filters, unfiltered, has_line_filters = {}, {}, false
   for _, path in ipairs(raw_paths) do
     local file, lines = loader.split_lines(path)
-    local norm = fs.normalize(file)
+    local norm = assert(fs.normalize(file))
     if lines then
       if not unfiltered[norm] then
         line_filters[norm] = line_filters[norm] or {}

@@ -111,37 +111,45 @@ Feature: Rule support
 
     local f1, e1 = gherkin.parse("Rule: misplaced", "bad.feature")
     equal(f1, nil)
-    assert(e1:match("bad%.feature:1: Rule before Feature"))
+    assert(e1)
+    assert(e1:match("bad%.feature:1: Rule before Feature") ~= nil)
 
     local f2, e2 = gherkin.parse("Feature: First\nFeature: Second\n", "dup.feature")
     equal(f2, nil)
-    assert(e2:match("multiple Feature declarations"))
+    assert(e2)
+    assert(e2:match("multiple Feature declarations") ~= nil)
 
     local f3, e3 = gherkin.parse("Feature: Bad\n  @tag\n  Background:\n    Given x\n", "bg.feature")
     equal(f3, nil)
-    assert(e3:match("tags are not allowed on Background"))
+    assert(e3)
+    assert(e3:match("tags are not allowed on Background") ~= nil)
 
     local f4, e4 = gherkin.parse("Feature: Bad\n  Scenario: S\n    Given x\n  Background:\n    Given y\n")
     equal(f4, nil)
-    assert(e4:match("Background must appear before Scenarios"))
+    assert(e4)
+    assert(e4:match("Background must appear before Scenarios") ~= nil)
 
     local f5, e5 = gherkin.parse(
       "Feature: Bad\n  Scenario Outline: O\n    Given <x>\n    Examples:\n      | x |\n      | 1 |\n    Then after\n"
     )
     equal(f5, nil)
-    assert(e5:match("Step not allowed after Examples"))
+    assert(e5)
+    assert(e5:match("Step not allowed after Examples") ~= nil)
 
     local f6, e6 = gherkin.parse("Feature: Bad\n  Scenario: S\n    Given x\n      | a | b |\n      | 1 |\n")
     equal(f6, nil)
-    assert(e6:match("inconsistent cell count"))
+    assert(e6)
+    assert(e6:match("inconsistent cell count") ~= nil)
 
     local f7, e7 = gherkin.parse("Feature: Bad\n  Scenario: S\n    Given x\n  stray text\n")
     equal(f7, nil)
-    assert(e7:match("unexpected line"))
+    assert(e7)
+    assert(e7:match("unexpected line") ~= nil)
 
     local f8, e8 = gherkin.parse("# language: xx\nFeature: Unknown\n")
     equal(f8, nil)
-    assert(e8:match("unsupported language"))
+    assert(e8)
+    assert(e8:match("unsupported language") ~= nil)
   end)
 
   it("parses backtick DocStrings, DataTable cell escapes, and multiple tagged Examples", function()
@@ -210,7 +218,8 @@ Feature: Edge syntax
       local f, err = gherkin.parse(case[1], "err.feature")
       if case[2] then
         equal(f, nil)
-        assert(err:match(case[2]), "expected '" .. case[2] .. "' in: " .. tostring(err))
+        assert(err)
+        assert(err:match(case[2]) ~= nil, "expected '" .. case[2] .. "' in: " .. tostring(err))
       else
         assert(f ~= nil)
       end

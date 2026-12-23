@@ -1,6 +1,7 @@
 local compat = {}
 
-compat.unpack = table.unpack or unpack
+---@type fun(values: table, first?: integer, last?: integer): any
+compat.unpack = table.unpack or rawget(_G, "unpack")
 
 function compat.pack(...)
   if table.pack then

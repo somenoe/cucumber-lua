@@ -32,10 +32,12 @@ describe("Command-line options", function()
     equal(cli.parse_args({ "--version" }).version, true)
     local opts, err = cli.parse_args({ "--tags" })
     equal(opts, nil)
+    assert(err)
     assert(err:match("missing value"))
 
     local bad_retry, rerr = cli.parse_args({ "--retry", "-1" })
     equal(bad_retry, nil)
+    assert(rerr)
     assert(rerr:match("missing value") or rerr:match("invalid retry"))
   end)
 
@@ -61,6 +63,7 @@ describe("Command-line options", function()
 
     local invalid, err = cli.parse_args({ "--format=" })
     equal(invalid, nil)
+    assert(err)
     assert(err:match("missing value"))
   end)
 
@@ -115,10 +118,12 @@ describe("Command-line options", function()
 
     local bad_opt, err = cli.parse_args({ "--bogus" })
     equal(bad_opt, nil)
+    assert(err)
     assert(err:match("unknown option"))
 
     local bad_eq, err2 = cli.parse_args({ "--bogus=1" })
     equal(bad_eq, nil)
+    assert(err2)
     assert(err2:match("unknown option"))
 
     equal(cli.main({ "--help" }), 0)

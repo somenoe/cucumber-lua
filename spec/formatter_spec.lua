@@ -13,7 +13,7 @@ describe("Formatters", function()
     local src = "Feature: Output\n Scenario: Broken\n  Given fails\n Scenario: Undefined\n  Then missing\n"
     local feature = assert(gherkin.parse(src, "output.feature"))
     local report = runner.run({ features = { feature } })
-    local output = formatter.format(report, { color = false })
+    local output = assert(formatter.format(report, { color = false }))
     assert(output:match("Feature: Output"))
     assert(output:match("broken"))
     assert(output:match("2 scenarios"))
@@ -88,13 +88,13 @@ describe("Formatters", function()
     report.hook_errors = { "suite failed" }
     report.errors = { "suite failed" }
 
-    local pretty = formatter.format(report, { color = false })
+    local pretty = assert(formatter.format(report, { color = false }))
     assert(pretty:match("Rule: Rule & One"))
     assert(pretty:match("logged line"))
     assert(pretty:match("cucumber%-lua a%.feature:2"))
     equal(select(2, pretty:gsub("Failing Scenarios:", "")), 1)
 
-    local progress = formatter.format(report, { format = "progress", color = false })
+    local progress = assert(formatter.format(report, { format = "progress", color = false }))
     assert(progress:match("%.F"))
     assert(progress:match("bad & <xml>"))
 
@@ -105,7 +105,7 @@ describe("Formatters", function()
     assert(encoded:match('"output":%["logged line"%]'))
     assert(encoded:match('"duration":1000000'))
 
-    local xml = formatter.format(report, { format = "junit" })
+    local xml = assert(formatter.format(report, { format = "junit" }))
     assert(xml:match("<testsuites"))
     assert(xml:match("A &amp; &quot;B"))
     assert(xml:match('<skipped message="undefined"/>'))
@@ -121,6 +121,7 @@ describe("Formatters", function()
 
     local unknown, err = formatter.get("nope")
     equal(unknown, nil)
+    assert(err)
     assert(err:match("unknown format"))
   end)
 
@@ -174,13 +175,13 @@ describe("Formatters", function()
     }
     report.scenarios = report.features[1].scenarios
 
-    local colored = formatter.format(report, { color = true })
+    local colored = assert(formatter.format(report, { color = true }))
     assert(colored:match("\27%["))
     assert(colored:match("Background:"))
     assert(colored:match("Pending Scenarios:"))
     assert(colored:match("Randomized with seed 99"))
 
-    local junit_strict = formatter.format(report, { format = "junit", strict = true })
+    local junit_strict = assert(formatter.format(report, { format = "junit", strict = true }))
     assert(junit_strict:match("<failure "))
 
     local empty_err_report = {
@@ -189,9 +190,9 @@ describe("Formatters", function()
       counts = { scenarios = {}, steps = {} },
       hook_errors = { "BeforeAll exploded" },
     }
-    local empty_json = formatter.format(empty_err_report, { format = "json" })
+    local empty_json = assert(formatter.format(empty_err_report, { format = "json" }))
     assert(empty_json:match("BeforeAll exploded"))
-    local empty_junit = formatter.format(empty_err_report, { format = "junit" })
+    local empty_junit = assert(formatter.format(empty_err_report, { format = "junit" }))
     assert(empty_junit:match("<error "))
   end)
 end)

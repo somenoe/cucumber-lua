@@ -1,7 +1,11 @@
+---@alias CucumberStatus "passed" | "failed" | "undefined" | "pending" | "skipped" | "ambiguous"
+
 local status = {}
 
+---@type CucumberStatus[]
 status.ORDER = { "passed", "failed", "undefined", "pending", "skipped", "ambiguous" }
 
+---@return table<CucumberStatus, integer>
 function status.new_counts()
   return {
     passed = 0,
@@ -13,6 +17,9 @@ function status.new_counts()
   }
 end
 
+---@param value string?
+---@param strict boolean?
+---@return boolean
 function status.is_failure(value, strict)
   if value == "failed" or value == "ambiguous" then
     return true

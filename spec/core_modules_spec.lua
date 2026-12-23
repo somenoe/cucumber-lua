@@ -86,7 +86,7 @@ Feature: Isolated
     local rockspec_text = assert(fs.read_file("cucumber-lua-0.1.0-1.rockspec"))
     local files = assert(fs.find_files("src", ".lua"))
     for _, file in ipairs(files) do
-      local norm = fs.normalize(file)
+      local norm = assert(fs.normalize(file))
       assert(rockspec_text:find(norm, 1, true), "missing module in rockspec: " .. norm)
     end
   end)

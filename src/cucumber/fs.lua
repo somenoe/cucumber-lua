@@ -70,16 +70,22 @@ local function attributes(path)
   return { mode = compat.shell_ok(a, b, c) and "directory" or "file" }
 end
 
+---@param path string
+---@return boolean
 function fs.is_dir(path)
   local attr = attributes(path)
   return attr ~= nil and attr.mode == "directory"
 end
 
+---@param path string
+---@return boolean
 function fs.is_file(path)
   local attr = attributes(path)
   return attr ~= nil and attr.mode == "file"
 end
 
+---@param path string
+---@return string[]?, string?
 function fs.list_dir(path)
   local entries = {}
   if lfs then
@@ -117,6 +123,9 @@ function fs.list_dir(path)
   return entries
 end
 
+---@param path string
+---@param suffix? string
+---@return string[]?, string?
 function fs.find_files(path, suffix)
   local result = {}
   local function visit(dir)
@@ -145,6 +154,8 @@ function fs.find_files(path, suffix)
   return result
 end
 
+---@param path string
+---@return string?, string?
 function fs.read_file(path)
   local file, err = io.open(path, "rb")
   if not file then
@@ -159,6 +170,9 @@ function fs.read_file(path)
   return (contents:gsub("\r\n", "\n"))
 end
 
+---@param path string
+---@param contents string
+---@return true?, string?
 function fs.write_file(path, contents)
   local file, err = io.open(path, "wb")
   if not file then

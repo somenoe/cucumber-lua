@@ -84,6 +84,8 @@ local function execute_suite(opts)
   return report
 end
 
+---@param args? string[]
+---@return integer
 function cli.main(args)
   args = args or _G.arg or {}
   local opts, err = cli_args.parse(args)

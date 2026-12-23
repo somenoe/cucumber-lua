@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime": {
+    "version": "Lua 5.4",
+    "pathStrict": true,
+    "path": [
+      "src/?.lua",
+      "src/?/init.lua",
+      "spec/support/?.lua",
+      "spec/?.lua",
+      "examples/calculator/?.lua",
+      "examples/shopping_cart/?.lua"
+    ]
+  },
+  "files.associations": {
+    "**/bin/cucumber-lua": "lua"
+  },
+  "workspace": {
+    "checkThirdParty": false,
+    "ignoreDir": [
+      ".git",
+      ".cocoindex_code",
+      "tmp",
+      "spec/support/inspect.lua"
+    ]
+  },
+  "diagnostics": {
+    "enable": true,
+    "globals": [
+      "Given",
+      "When",
+      "Then",
+      "And",
+      "But",
+      "Before",
+      "After",
+      "BeforeAll",
+      "AfterAll",
+      "BeforeStep",
+      "AfterStep",
+      "Around",
+      "Pending",
+      "World",
+      "ParameterType",
+      "DefineStep",
+      "SetWorldConstructor",
+      "describe",
+      "it",
+      "equal",
+      "fail"
+    ],
+    "severity": {
+      "param-type-mismatch": "Error",
+      "return-type-mismatch": "Error",
+      "assign-type-mismatch": "Error",
+      "cast-local-type": "Error",
+      "missing-parameter": "Error",
+      "redundant-parameter": "Error",
+      "undefined-field": "Error",
+      "undefined-global": "Error",
+      "type-not-found": "Error",
+      "duplicate-set-field": "Error",
+      "missing-return": "Error",
+      "missing-return-value": "Error",
+      "redundant-return-value": "Error",
+      "unbalanced-assignments": "Error",
+      "need-check-nil": "Warning"
+    }
+  }
+}
