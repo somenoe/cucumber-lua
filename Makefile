@@ -1,3 +1,6 @@
+.PHONY: help test lint format cucumber example install ci ci-all
+
+
 test:
 	lua spec/runner.lua
 
@@ -13,7 +16,6 @@ cucumber features:
 example:
 	lua -e 'package.path = "examples/calculator/?.lua;" .. package.path' bin/cucumber-lua -r examples/calculator/features/step_definitions examples/calculator/features/addition.feature
 	lua -e 'package.path = "examples/shopping_cart/?.lua;" .. package.path' bin/cucumber-lua --strict examples/shopping_cart/features
-
 install:
 	luarocks install luafilesystem
 	luarocks install luacheck
