@@ -81,9 +81,9 @@ Feature: Isolated
     equal(events[#events], "run_finished")
   end)
 
-  it("keeps rockspec build.modules in sync with src/", function()
+  it("keeps the rockspec template's module list in sync with src/", function()
     local fs = require("cucumber.fs")
-    local rockspec_text = assert(fs.read_file("cucumber-lua-" .. version._VERSION .. "-1.rockspec"))
+    local rockspec_text = assert(fs.read_file("cucumber-lua.rockspec.in"))
     local files = assert(fs.find_files("src", ".lua"))
     for _, file in ipairs(files) do
       local norm = assert(fs.normalize(file))

@@ -15,10 +15,14 @@ luarocks install somenoe/cucumber-lua
 Or build from a local checkout:
 
 ```sh
-luarocks make cucumber-lua-0.1.1-1.rockspec
+rockspec=$(make -s rockspec) && luarocks make "$rockspec"
 ```
 
 `luafilesystem` is optional and improves filesystem discovery; the runner has a shell-based fallback when it is unavailable.
+
+For a new release, update `src/cucumber/version.lua` and run `make rockspec`.
+The generated rockspec uses that version and points to the matching `v`-prefixed
+Git tag. Push the tag before uploading the generated rockspec to LuaRocks.
 
 ## Usage
 

@@ -1,9 +1,9 @@
 rockspec_format = "3.0"
 package = "cucumber-lua"
-version = "0.1.0-1"
+version = "@VERSION@-1"
 source = {
   url = "git+https://github.com/somenoe/cucumber-lua.git",
-  tag = "v0.1.0"
+  tag = "v@VERSION@"
 }
 description = {
   summary = "A standalone pure-Lua Cucumber runner (fork of cucumber/cucumber-lua)",

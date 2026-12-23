@@ -1,4 +1,6 @@
 tmp/
+/cucumber-lua-*.rockspec
+/*.src.rock
 # CocoIndex Code (ccc)
 /.cocoindex_code/
 /.omp/plans

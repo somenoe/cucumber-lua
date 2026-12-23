@@ -7,7 +7,7 @@ LUACHECK ?= luacheck
 LUA_LS ?= lua-language-server
 LUA_LS_THREADS ?= $(shell cores=$$(nproc); echo $$((cores / 2 + (cores == 1))))
 
-.PHONY: help check typecheck compile test test-unit test-e2e test-examples lint format install ci ci-all
+.PHONY: help check typecheck compile test test-unit test-e2e test-examples lint format rockspec install ci ci-all
 
 ## List available targets
 help:
@@ -65,6 +65,14 @@ test-e2e:
 test-examples:
 	$(LUA) -e 'package.path = "examples/calculator/?.lua;" .. package.path' bin/cucumber-lua -r examples/calculator/features/step_definitions examples/calculator/features/addition.feature
 	$(LUA) -e 'package.path = "examples/shopping_cart/?.lua;" .. package.path' bin/cucumber-lua --strict examples/shopping_cart/features
+
+## Generate the LuaRocks rockspec and print its filename
+rockspec:
+	@set -e; version=$$($(LUA) -e 'io.write(dofile("src/cucumber/version.lua")._VERSION)'); \
+	file="cucumber-lua-$$version-1.rockspec"; \
+	sed "s/@VERSION@/$$version/g" cucumber-lua.rockspec.in > "$$file"; \
+	printf '%s\n' "$$file"
+
 ## Install Lua development dependencies
 install:
 	luarocks install luafilesystem
